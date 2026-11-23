@@ -1,3 +1,5 @@
+# click_and_rent
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started
@@ -19,6 +21,26 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+
+## Supabase
+
+Supabase is wired up for the App Router with cookie-based sessions via
+[`@supabase/ssr`](https://supabase.com/docs/guides/auth/server-side/nextjs).
+
+| File | Purpose |
+| --- | --- |
+| `src/lib/supabase/client.ts` | Browser client for Client Components |
+| `src/lib/supabase/server.ts` | Server client for Server Components, Server Actions and Route Handlers |
+| `src/lib/supabase/proxy.ts` | Refreshes the auth session on every request |
+| `src/proxy.ts` | Next.js proxy entry point that calls `updateSession` |
+| `src/lib/supabase/admin.ts` | Service-role client for server-only admin operations |
+
+Copy `.env.example` to `.env.local` and fill in the project URL, publishable
+key, and (for admin operations) the service role key.
+
+> **Good to know:** Cache Components is enabled, so reading the session
+> (`cookies()`) in a Server Component must happen behind a `<Suspense>`
+> boundary.
 
 ## Learn More
 
