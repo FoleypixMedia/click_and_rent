@@ -42,6 +42,27 @@ key, and (for admin operations) the service role key.
 > (`cookies()`) in a Server Component must happen behind a `<Suspense>`
 > boundary.
 
+## Testing
+
+```bash
+npm test        # Vitest, one shot
+npm run test:watch
+npm run typecheck
+```
+
+Supabase integration tests need their own credentials. Copy
+`.env.test.example` to `.env.test.local` and point `TEST_SUPABASE_*` at a
+**dedicated test project or the local stack** — never the app project, which a
+guard rejects. Without those variables the integration suites are skipped with
+a warning, and the unit tests still run.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run supabase:start` / `stop` | Boot or tear down the local Supabase stack (needs Docker) |
+| `npm run supabase:status` | Show local stack URLs and keys |
+| `npm run supabase:reset` | Re-apply migrations and `supabase/seed.sql` |
+| `npm run test:db` | Run pgTAP SQL tests in `supabase/tests/` (needs Docker) |
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

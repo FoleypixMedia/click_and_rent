@@ -1,8 +1,5 @@
-import {
-  createClient,
-  type SupabaseClient,
-} from "@supabase/supabase-js";
-import { getSupabaseEnv } from "./env";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { getTestSupabaseEnv, TEST_ENV_HINT } from "./env";
 
 /**
  * A Supabase client for tests.
@@ -11,16 +8,13 @@ import { getSupabaseEnv } from "./env";
  * cases or into the developer's browser.
  */
 export function createTestClient(): SupabaseClient {
-  const { url, publishableKey } = getSupabaseEnv();
+  const env = getTestSupabaseEnv();
 
-  if (!url || !publishableKey) {
-    throw new Error(
-      "Missing Supabase env for tests. Set TEST_SUPABASE_URL and " +
-        "TEST_SUPABASE_PUBLISHABLE_KEY (or the NEXT_PUBLIC_ equivalents).",
-    );
+  if (!env) {
+    throw new Error(`Missing Supabase test env. ${TEST_ENV_HINT}`);
   }
 
-  return createClient(url, publishableKey, {
+  return createClient(env.url, env.publishableKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
