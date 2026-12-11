@@ -38,6 +38,11 @@ Supabase is wired up for the App Router with cookie-based sessions via
 Copy `.env.example` to `.env.local` and fill in the project URL, publishable
 key, and (for admin operations) the service role key.
 
+Auth settings (email confirmation, Resend SMTP, rate limits, redirect URLs) are
+split between the committed `supabase/config.jsonc` for the local stack and the
+hosted project's dashboard. See [docs/auth-setup.md](docs/auth-setup.md), then
+run `npm run verify:auth` to check the hosted project.
+
 > **Good to know:** Cache Components is enabled, so reading the session
 > (`cookies()`) in a Server Component must happen behind a `<Suspense>`
 > boundary.

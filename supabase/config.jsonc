@@ -185,12 +185,17 @@
   "auth": {
     "enabled": true,
     // The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
-    // in emails.
-    "site_url": "http://127.0.0.1:3000",
+    // in emails. The hosted project must use its deployed origin here instead.
+    "site_url": "http://localhost:3000",
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
-    // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-    "additional_redirect_urls": ["https://127.0.0.1:3000"],
+    // A list of URLs that auth providers are permitted to redirect to post authentication.
+    // Globs are supported; `/**` covers /auth/reset-password and future auth callbacks.
+    // The hosted project must also list its deployed origin here (see docs/auth-setup.md).
+    "additional_redirect_urls": [
+      "http://localhost:3000/**",
+      "http://127.0.0.1:3000/**"
+    ],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
     // JWT issuer URL. If not set, defaults to auth.external_url.
@@ -227,9 +232,13 @@
     //   "rp_origins": ["http://127.0.0.1:3000"]
     // },
 
+    // Rate limits. These are per project locally; the hosted project keeps its
+    // own values (Dashboard -> Authentication -> Rate Limits) and Supabase caps
+    // email sending according to the SMTP provider. See docs/auth-setup.md.
     "rate_limit": {
-      // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-      "email_sent": 2,
+      // Number of emails that can be sent per hour. Local dev uses the bundled
+      // mail catcher, so 30 is comfortable; hosted depends on the plan + SMTP.
+      "email_sent": 30,
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
       "sms_sent": 30,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -266,21 +275,30 @@
       // they signed in with a one-time password, magic link, or recovery link.
       // "require_current_password": true,
       // Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
-      "max_frequency": "1s",
+      // 60s avoids accidental email floods and matches Supabase's hosted
+      // default. Lower it temporarily while iterating on the reset flow.
+      "max_frequency": "60s",
       // Number of characters used in the email OTP.
       "otp_length": 6,
       // Number of seconds before the email OTP expires (defaults to 1 hour).
       "otp_expiry": 3600,
 
-      // Use a production-ready SMTP server
+      // Use a production-ready SMTP server.
+      //
+      // Local development deliberately leaves this off and uses the bundled
+      // mail catcher (http://127.0.0.1:54324). The hosted project uses Resend;
+      // set these values in Dashboard -> Authentication -> SMTP Settings
+      // instead of here, because the credentials must not live in the repo.
+      // The values below document the mapping for reference (ADR-0003):
+      //
       // "smtp": {
       //   "enabled": true,
-      //   "host": "smtp.sendgrid.net",
-      //   "port": 587,
-      //   "user": "apikey",
-      //   "pass": "env(SENDGRID_API_KEY)",
-      //   "admin_email": "admin@email.com",
-      //   "sender_name": "Admin"
+      //   "host": "smtp.resend.com",
+      //   "port": 465,
+      //   "user": "resend",
+      //   "pass": "env(RESEND_API_KEY)",
+      //   "admin_email": "noreply@<verified-domain>",
+      //   "sender_name": "FoleyPix Media"
       // },
 
       // Uncomment to customize email template

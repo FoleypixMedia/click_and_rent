@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:db": "node scripts/test-db.mjs",
+    "verify:auth": "node scripts/verify-auth-config.mjs",
     "typecheck": "tsc --noEmit",
     "supabase:start": "npx --yes supabase@3.6.0 start",
     "supabase:stop": "npx --yes supabase@3.6.0 stop",
