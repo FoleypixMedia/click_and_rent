@@ -64,8 +64,9 @@ a warning, and the unit tests still run.
 | `npm run test:db` | Run the SQL suites in `supabase/tests/` against `TEST_DATABASE_URL` |
 
 `test:db` needs `TEST_DATABASE_URL` (see `.env.test.example`); it talks to
-Postgres directly, so no Docker is required. Each suite runs in a transaction
-and rolls back.
+Postgres directly, so no Docker is required. The runner wraps each suite in a
+transaction and rolls it back. Pointing `TEST_DATABASE_URL` at the app project
+is refused unless `ALLOW_APP_PROJECT_TESTS=1` is set.
 
 To apply migrations to a remote project:
 
