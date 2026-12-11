@@ -3,7 +3,9 @@ import { ThemeToggle } from "@/components/theme-toggle";
 
 const NAV_ITEMS = ["Equipments", "Services", "Packages", "About"];
 
-export function SiteHeader() {
+export function SiteHeader({ current = "/" }: { current?: string }) {
+  const isHome = current === "/";
+
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background/85 backdrop-blur">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-6 px-6">
@@ -22,8 +24,12 @@ export function SiteHeader() {
         >
           <Link
             href="/"
-            aria-current="page"
-            className="text-foreground underline decoration-2 underline-offset-8"
+            aria-current={isHome ? "page" : undefined}
+            className={
+              isHome
+                ? "text-foreground underline decoration-2 underline-offset-8"
+                : "transition-colors hover:text-foreground"
+            }
           >
             Home
           </Link>

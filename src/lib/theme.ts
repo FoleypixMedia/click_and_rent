@@ -11,7 +11,10 @@ type WritableStorage = Pick<Storage, "setItem">;
 
 /** The parts of <html> that theming touches — structural so tests can fake it. */
 type ThemeRoot = {
-  classList: { toggle(name: string, force?: boolean): void };
+  classList: {
+    toggle(name: string, force?: boolean): void;
+    contains(name: string): boolean;
+  };
   style: { colorScheme: string };
 };
 
@@ -27,13 +30,29 @@ export function resolveTheme(stored: string | null, prefersDark: boolean): Theme
   return prefersDark ? "dark" : "light";
 }
 
+/** Reads the stored choice; returns null when absent, invalid, or blocked. */
 export function readStoredTheme(storage: ReadableStorage): Theme | null {
-  const stored = storage.getItem(THEME_STORAGE_KEY);
-  return isTheme(stored) ? stored : null;
+  try {
+    const stored = storage.getItem(THEME_STORAGE_KEY);
+    return isTheme(stored) ? stored : null;
+  } catch {
+    // Storage can be blocked (private mode, policy). Fall back to the OS.
+    return null;
+  }
 }
 
+/** Persists the choice. Never throws: the theme still applies for this visit. */
 export function writeStoredTheme(storage: WritableStorage, theme: Theme): void {
-  storage.setItem(THEME_STORAGE_KEY, theme);
+  try {
+    storage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Ignore: a blocked store only costs persistence across visits.
+  }
+}
+
+/** The theme currently applied to <html>. */
+export function readThemeFromRoot(root: Pick<ThemeRoot, "classList">): Theme {
+  return root.classList.contains(DARK_CLASS) ? "dark" : "light";
 }
 
 /** Applies a theme to <html>: class for Tailwind, color-scheme for native UI. */
@@ -43,8 +62,9 @@ export function applyTheme(root: ThemeRoot, theme: Theme): void {
 }
 
 /**
- * Inline script for the root layout. Runs before first paint so a dark-theme
- * visitor never sees a white flash. Kept in sync with the helpers above.
+ * Inline script for the root layout's <head>. Runs before first paint so a
+ * dark-theme visitor never sees a white flash. Kept honest by
+ * `theme.script.test.ts`, which executes it against a fake DOM.
  */
 export const themeInitScript = `(function(){try{var s=localStorage.getItem(${JSON.stringify(
   THEME_STORAGE_KEY,

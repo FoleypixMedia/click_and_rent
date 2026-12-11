@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import {
   applyTheme,
-  DARK_CLASS,
+  type Theme,
   readStoredTheme,
+  readThemeFromRoot,
   resolveTheme,
   writeStoredTheme,
 } from "@/lib/theme";
@@ -46,17 +47,29 @@ function MoonIcon() {
 /**
  * Switches between light and dark and remembers the choice.
  *
- * Both icons are rendered and toggled with CSS so the markup is identical on
- * the server and after hydration.
+ * Icons are toggled with CSS so the markup is identical on the server and
+ * after hydration; `theme` only drives the accessible state.
  */
 export function ThemeToggle() {
+  const [theme, setTheme] = useState<Theme | null>(null);
+
+  // React's dev-mode remount resets <html> to the attributes JSX declares,
+  // wiping what the init script set. Re-apply before paint (a no-op in
+  // production). See node_modules/next/dist/docs: "Preventing Flash".
+  useLayoutEffect(() => {
+    const current = readThemeFromRoot(document.documentElement);
+    setTheme(current);
+  }, []);
+
   useEffect(() => {
     const query = window.matchMedia("(prefers-color-scheme: dark)");
 
     // Only follow the OS while the visitor has not made an explicit choice.
     function onChange(event: MediaQueryListEvent) {
       if (readStoredTheme(localStorage) === null) {
-        applyTheme(document.documentElement, resolveTheme(null, event.matches));
+        const next = resolveTheme(null, event.matches);
+        applyTheme(document.documentElement, next);
+        setTheme(next);
       }
     }
 
@@ -65,18 +78,28 @@ export function ThemeToggle() {
   }, []);
 
   function toggle() {
-    const isDark = document.documentElement.classList.contains(DARK_CLASS);
-    const next = isDark ? "light" : "dark";
+    const next: Theme =
+      readThemeFromRoot(document.documentElement) === "dark" ? "light" : "dark";
 
     applyTheme(document.documentElement, next);
     writeStoredTheme(localStorage, next);
+    setTheme(next);
   }
+
+  const isDark = theme === "dark";
 
   return (
     <button
       type="button"
       onClick={toggle}
-      aria-label="Toggle color theme"
+      aria-pressed={theme === null ? undefined : isDark}
+      aria-label={
+        theme === null
+          ? "Toggle color theme"
+          : isDark
+            ? "Switch to light theme"
+            : "Switch to dark theme"
+      }
       title="Toggle color theme"
       className="grid size-10 place-items-center rounded-full border border-border bg-card text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >

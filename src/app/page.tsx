@@ -8,7 +8,7 @@ const CATEGORIES = [
 
 export default function Home() {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex flex-1 flex-col">
       <SiteHeader />
 
       <main className="flex-1">

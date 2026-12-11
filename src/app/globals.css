@@ -15,7 +15,7 @@
   --input: #ffffff;
   --primary: #0d0d0d;
   --primary-foreground: #fafafa;
-  --accent: #16a34a;
+  --accent: #15803d;
   --accent-foreground: #ffffff;
   --destructive: #dc2626;
   --ring: #0d0d0d;
@@ -66,7 +66,9 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* Oswald is the display face for every heading. */
+  /* Oswald is the display face for every heading. Casing stays with the
+     component: the design mixes title case (marketing) and uppercase
+     (auth and admin). */
   h1,
   h2,
   h3,
@@ -74,7 +76,6 @@
   h5,
   h6 {
     font-family: var(--font-display);
-    text-transform: uppercase;
     letter-spacing: -0.01em;
   }
 }
