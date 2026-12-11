@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import {
   applyTheme,
   type Theme,
@@ -9,6 +9,37 @@ import {
   resolveTheme,
   writeStoredTheme,
 } from "@/lib/theme";
+
+const THEME_CHANGE_EVENT = "foleypix-theme-change";
+
+function subscribe(onChange: () => void) {
+  const query = window.matchMedia("(prefers-color-scheme: dark)");
+
+  // Only follow the OS while the visitor has not made an explicit choice.
+  function onSystemChange(event: MediaQueryListEvent) {
+    if (readStoredTheme(localStorage) === null) {
+      applyTheme(document.documentElement, resolveTheme(null, event.matches));
+      onChange();
+    }
+  }
+
+  window.addEventListener(THEME_CHANGE_EVENT, onChange);
+  query.addEventListener("change", onSystemChange);
+
+  return () => {
+    window.removeEventListener(THEME_CHANGE_EVENT, onChange);
+    query.removeEventListener("change", onSystemChange);
+  };
+}
+
+function getSnapshot(): Theme {
+  return readThemeFromRoot(document.documentElement);
+}
+
+/** The server cannot know the visitor's theme; the init script settles it. */
+function getServerSnapshot(): Theme | null {
+  return null;
+}
 
 function SunIcon() {
   return (
@@ -51,30 +82,19 @@ function MoonIcon() {
  * after hydration; `theme` only drives the accessible state.
  */
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme | null>(null);
+  // The applied theme lives on <html>, written before paint by the init script.
+  // Treat the DOM as the source of truth instead of copying it into state.
+  const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   // React's dev-mode remount resets <html> to the attributes JSX declares,
   // wiping what the init script set. Re-apply before paint (a no-op in
   // production). See node_modules/next/dist/docs: "Preventing Flash".
   useLayoutEffect(() => {
-    const current = readThemeFromRoot(document.documentElement);
-    setTheme(current);
-  }, []);
+    const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const stored = readStoredTheme(localStorage);
 
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-
-    // Only follow the OS while the visitor has not made an explicit choice.
-    function onChange(event: MediaQueryListEvent) {
-      if (readStoredTheme(localStorage) === null) {
-        const next = resolveTheme(null, event.matches);
-        applyTheme(document.documentElement, next);
-        setTheme(next);
-      }
-    }
-
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
+    applyTheme(document.documentElement, resolveTheme(stored, systemDark));
+    window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
   }, []);
 
   function toggle() {
@@ -83,7 +103,7 @@ export function ThemeToggle() {
 
     applyTheme(document.documentElement, next);
     writeStoredTheme(localStorage, next);
-    setTheme(next);
+    window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
   }
 
   const isDark = theme === "dark";
