@@ -61,7 +61,17 @@ a warning, and the unit tests still run.
 | `npm run supabase:start` / `stop` | Boot or tear down the local Supabase stack (needs Docker) |
 | `npm run supabase:status` | Show local stack URLs and keys |
 | `npm run supabase:reset` | Re-apply migrations and `supabase/seed.sql` |
-| `npm run test:db` | Run pgTAP SQL tests in `supabase/tests/` (needs Docker) |
+| `npm run test:db` | Run the SQL suites in `supabase/tests/` against `TEST_DATABASE_URL` |
+
+`test:db` needs `TEST_DATABASE_URL` (see `.env.test.example`); it talks to
+Postgres directly, so no Docker is required. Each suite runs in a transaction
+and rolls back.
+
+To apply migrations to a remote project:
+
+```bash
+npx supabase@3.6.0 db push --remote="$TEST_DATABASE_URL" --yes
+```
 
 ## Learn More
 
