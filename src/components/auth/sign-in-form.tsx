@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AuthError,
@@ -54,6 +55,14 @@ export function SignInForm({
         />
         <AuthField
           label="Password"
+          labelAction={
+            <Link
+              href="/auth/forgot-password"
+              className="text-xs font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              Forgot password?
+            </Link>
+          }
           name="password"
           type="password"
           placeholder="••••••••"

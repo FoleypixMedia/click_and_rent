@@ -67,8 +67,20 @@ export function AuthError({ children }: { children: ReactNode }) {
   );
 }
 
+export function AuthSuccess({ children }: { children: ReactNode }) {
+  return (
+    <div
+      role="status"
+      className="mb-6 border border-accent/40 bg-accent/10 px-4 py-3 text-sm text-accent"
+    >
+      {children}
+    </div>
+  );
+}
+
 export function AuthField({
   label,
+  labelAction,
   name,
   type = "text",
   placeholder,
@@ -77,6 +89,7 @@ export function AuthField({
   minLength,
 }: {
   label: string;
+  labelAction?: ReactNode;
   name: string;
   type?: "text" | "email" | "tel" | "password";
   placeholder?: string;
@@ -85,10 +98,16 @@ export function AuthField({
   minLength?: number;
 }) {
   return (
-    <label className="block">
-      <span className="mb-2 block text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
-        {label}
-      </span>
+    <div className="block">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <label
+          htmlFor={name}
+          className="block text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase"
+        >
+          {label}
+        </label>
+        {labelAction}
+      </div>
       <input
         id={name}
         name={name}
@@ -99,9 +118,12 @@ export function AuthField({
         minLength={minLength}
         className="h-11 w-full rounded-lg border border-border bg-input px-4 text-sm text-foreground transition-colors placeholder:text-muted-foreground/60 focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:outline-none"
       />
-    </label>
+    </div>
   );
 }
+
+const AUTH_PRIMARY_BUTTON_CLASS =
+  "flex h-11 w-full items-center justify-center rounded-lg bg-primary font-display text-sm font-semibold tracking-[0.14em] text-primary-foreground uppercase transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none";
 
 export function AuthSubmit({
   children,
@@ -116,10 +138,24 @@ export function AuthSubmit({
     <button
       type="submit"
       disabled={pending}
-      className="h-11 w-full rounded-lg bg-primary font-display text-sm font-semibold tracking-[0.14em] text-primary-foreground uppercase transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+      className={`${AUTH_PRIMARY_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-60`}
     >
       {pending ? pendingLabel : children}
     </button>
+  );
+}
+
+export function AuthPrimaryLink({
+  href,
+  children,
+}: {
+  href: string;
+  children: ReactNode;
+}) {
+  return (
+    <Link href={href} className={AUTH_PRIMARY_BUTTON_CLASS}>
+      {children}
+    </Link>
   );
 }
 
