@@ -1,0 +1,35 @@
+# Glossary
+
+Domain vocabulary for click_and_rent. These terms are the shared language for issues, specs, tests, and code. Use these words; don't drift to synonyms.
+
+## Identity and access
+
+- **User** — A person with an account, identified by a unique email and a password. Stored in `AUTH_USERS`. Email is always normalized to lowercase.
+
+- **Profile** — A User's public-facing display details, attached 1:1 to a User: `full_name` (required), `phone` (optional), `role`, timestamps. Stored in `PROFILES`, created at the same time as the User.
+
+- **Role** — A User's permission level. Exactly two values: `customer` (the default) and `admin`. Login is identical for both; the role only gates access to the admin workspace.
+
+- **Customer** — A User with the `customer` role. Lands on the marketing site; sees My Profile, My Bookings, and Logout in the account menu.
+
+- **Admin** — A User with the `admin` role. Lands in the separate admin workspace. Admins are assigned manually by an existing admin — there is no self-registration as an admin.
+
+- **Session** — A server-side authenticated login, stored in `sessions`, identified by a token hash and bound to a User. Fixed 7-day expiry; no sliding extension. A User may hold at most 5 concurrent sessions (oldest is evicted when a sixth is created).
+
+- **Sign-out** — Ends all of a User's sessions at once (logout everywhere), not just the current device.
+
+- **Failed login attempt** — An authentication attempt with a correct email but wrong password. Five in a row trigger a **Lockout**.
+
+- **Lockout** — A temporary 15-minute block on a User after 5 failed login attempts. Tracked via `failed_login_attempts` and `locked_until` on `AUTH_USERS`.
+
+- **Password reset** — A single-use, 1-hour token that lets a User set a new password. Stored in `password_resets` (token hash, user FK, expiry, used-at).
+
+## Supporting concepts
+
+- **Admin workspace** — The separate sidebar-based application for admins (dashboard, users, system settings, logs). Distinct from the customer-facing marketing site.
+- **Admin-gated route** — A route only reachable by an `admin`: user management, system settings, and system logs.
+- **System log** — An audit record of an action (actor, action, entity, old/new data, IP, timestamp) stored in `SYSTEM_LOGS`.
+
+## Error language
+
+- **Auth failure** — Any failed sign-in. Always reported as the generic message "Invalid email or password" — never reveal whether the email exists.
