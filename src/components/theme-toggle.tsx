@@ -121,7 +121,7 @@ export function ThemeToggle() {
             : "Switch to dark theme"
       }
       title="Toggle color theme"
-      className="grid size-10 place-items-center rounded-full border border-border bg-card text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="grid size-10 place-items-center rounded-xl border border-border bg-card text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
     >
       <span className="dark:hidden">
         <MoonIcon />

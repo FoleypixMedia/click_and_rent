@@ -2,159 +2,114 @@
 
 import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import {
+  AuthError,
+  AuthField,
+  AuthHeading,
+  AuthSubmit,
+  AuthSwitch,
+} from "@/components/auth/auth-shell";
+import type { RegisterState } from "@/app/auth/register/action";
 
 /**
- * Register form — client component wrapped around a server action.
+ * Create-account form, matching the auth screenshot: full name, email,
+ * phone, password and confirmation, with a full-width primary action.
  *
- * Renders centered on a themed background: logo, title/subtitle, fields,
- * primary button, error banner, and a footer switch link.
+ * The password placeholder follows ADR-0002 (eight-character minimum) rather
+ * than the six shown in the visual comp.
  */
-export function RegisterForm(props: {
+export function RegisterForm({
+  action,
+}: {
   action: (
-    prevState: RegisterFormState | null,
+    prevState: RegisterState | null,
     formData: FormData,
-  ) => Promise<RegisterFormState>;
-  title: string;
-  subtitle: string;
+  ) => Promise<RegisterState>;
 }) {
-  const [state, formAction, isPending] = useActionState(props.action, null);
+  const [state, formAction, isPending] = useActionState(action, null);
   const router = useRouter();
 
-  // After a successful registration, navigate to the role-appropriate page.
+  // Auto-login is on, so a successful sign-up already has a session. Send the
+  // new account to the surface for its role.
   useEffect(() => {
-    if (state?.data) {
-      router.push(state.data.role === "admin" ? "/admin" : "/");
-    }
+    if (!state?.data) return;
+    router.replace(state.data.role === "admin" ? "/admin" : "/equipment");
+    router.refresh();
   }, [state, router]);
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-background">
-      <div className="w-full max-w-md p-6">
-        <div className="mx-auto mb-8">
-          <div className="grid size-12 place-items-center bg-primary rounded-full mb-4">
-            <span className="font-display text-xl text-primary-foreground">
-              F
-            </span>
-          </div>
-          <h1 className="text-3xl font-display font-bold text-center text-foreground">
-            {props.title}
-          </h1>
-          <p className="mt-2 text-center text-muted-foreground">
-            {props.subtitle}
-          </p>
+    <>
+      <AuthHeading
+        title="Create Account"
+        subtitle="Join FoleyPix to book services and rent equipment"
+      />
+
+      {state?.error ? <AuthError>{state.error}</AuthError> : null}
+
+      <form action={formAction} className="space-y-5">
+        <AuthField
+          label="Full name"
+          name="fullName"
+          placeholder="Juan dela Cruz"
+          autoComplete="name"
+          required
+        />
+        <AuthField
+          label="Email address"
+          name="email"
+          type="email"
+          placeholder="you@example.com"
+          autoComplete="email"
+          required
+        />
+        <AuthField
+          label="Phone number"
+          name="phone"
+          type="tel"
+          placeholder="09123456789"
+          autoComplete="tel"
+        />
+        <AuthField
+          label="Password"
+          name="password"
+          type="password"
+          placeholder="Min. 8 characters"
+          autoComplete="new-password"
+          required
+          minLength={8}
+        />
+        <AuthField
+          label="Confirm password"
+          name="confirmPassword"
+          type="password"
+          placeholder="Repeat password"
+          autoComplete="new-password"
+          required
+          minLength={8}
+        />
+
+        <div className="pt-3">
+          <AuthSubmit pending={isPending} pendingLabel="Creating account…">
+            Create Account
+          </AuthSubmit>
         </div>
+      </form>
 
-        {/* Error banner — generic message, never reveals account existence. */}
-        {state?.error && (
-          <div className="mb-6 p-4 rounded-lg bg-destructive text-destructive-foreground text-sm">
-            {state.error}
-          </div>
-        )}
-
-        <form action={formAction} className="space-y-4">
-          <div>
-            <label
-              htmlFor="fullName"
-              className="block text-sm font-medium text-foreground mb-1"
-            >
-              Full name
-            </label>
-            <input
-              id="fullName"
-              name="fullName"
-              type="text"
-              autoComplete="name"
-              required
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium text-foreground mb-1">
-              Email
-            </label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="phone" className="block text-sm font-medium text-foreground mb-1">
-              Phone (optional)
-            </label>
-            <input
-              id="phone"
-              name="phone"
-              type="tel"
-              autoComplete="tel"
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium text-foreground mb-1">
-              Password
-            </label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={8}
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-            />
-            <p className="mt-1 text-xs text-muted-foreground">
-              Minimum 8 characters
-            </p>
-          </div>
-
-          <div>
-            <label
-              htmlFor="confirmPassword"
-              className="block text-sm font-medium text-foreground mb-1"
-            >
-              Confirm password
-            </label>
-            <input
-              id="confirmPassword"
-              name="confirmPassword"
-              type="password"
-              autoComplete="new-password"
-              required
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={isPending}
-            className="w-full flex justify-center rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isPending ? "Creating account…" : "Create account"}
-          </button>
-        </form>
-
-        <p className="mt-8 text-center text-sm text-muted-foreground">
-          Already have an account?{" "}
-          <Link
-            href="/auth/sign-in"
-            className="font-medium text-foreground hover:underline"
-          >
-            Sign in
-          </Link>
+      <noscript>
+        <p className="mt-6 text-sm text-muted-foreground">
+          JavaScript is required to create an account.
         </p>
-      </div>
-    </div>
+      </noscript>
+    </>
   );
 }
 
-type RegisterFormState =
-  | { error: null; data: { user: { id: string; email: string }; role: "customer" | "admin" } }
-  | { error: string; data: null };
+export function RegisterFooter() {
+  return (
+    <AuthSwitch
+      prompt="Already have an account?"
+      label="Sign In"
+      href="/auth/sign-in"
+    />
+  );
+}
