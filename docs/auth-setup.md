@@ -131,6 +131,22 @@ Delivery itself cannot be verified without an inbox. To confirm the full reset
 flow, request a reset for a real address you control, open the email, follow the
 link to `/auth/reset-password`, and set a new password.
 
+### Troubleshooting: reset link points at localhost
+
+If the emailed link contains `redirect_to=http://localhost:3000` (or ignores the
+production `redirectTo` passed by the app), the hosted project's **Site URL** is
+still the local default. GoTrue falls back to it when the requested redirect is
+not allowlisted.
+
+Dashboard → **Authentication → URL Configuration**:
+
+- **Site URL**: `https://clickandrent-one.vercel.app`
+- **Redirect URLs**: add `https://clickandrent-one.vercel.app/**` (keep
+  `http://localhost:3000/**` for local work)
+
+Then request another reset and check that the link's `redirect_to` is
+`https://clickandrent-one.vercel.app/auth/reset-password`.
+
 ### Troubleshooting: 500 "Error sending recovery email"
 
 If `POST /auth/v1/recover` returns `500 unexpected_failure` with the message
