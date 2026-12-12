@@ -17,31 +17,34 @@ export type ForgotPasswordState =
 const GENERIC_SUCCESS =
   "If an account exists for that email address, a password reset link is on its way. Check your inbox and spam folder.";
 
+const DEFAULT_ORIGIN = "http://localhost:3000";
+
+function configuredOrigin(): string | null {
+  const raw = process.env.NEXT_PUBLIC_SITE_URL;
+  if (!raw) return null;
+
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+}
+
 async function getAppOrigin(): Promise<string> {
+  const configured = configuredOrigin();
+  if (configured) return configured;
+
   try {
     const headerStore = await headers();
     const originHeader = headerStore.get("origin");
     if (originHeader) {
       return new URL(originHeader).origin;
     }
-
-    const rawHost =
-      headerStore.get("x-forwarded-host") ?? headerStore.get("host");
-    const host = rawHost?.split(",")[0]?.trim();
-    if (host) {
-      const rawProto = headerStore.get("x-forwarded-proto");
-      const proto =
-        rawProto?.split(",")[0]?.trim() ||
-        (host.startsWith("localhost") || host.startsWith("127.0.0.1")
-          ? "http"
-          : "https");
-      return new URL(`${proto}://${host}`).origin;
-    }
   } catch {
-    // Outside a Next.js request context (e.g. unit tests) or malformed header.
+    // Outside a Next.js request context (e.g. unit tests).
   }
 
-  return process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  return DEFAULT_ORIGIN;
 }
 
 export async function requestPasswordReset(
@@ -58,7 +61,13 @@ export async function requestPasswordReset(
   const redirectTo = `${origin}/auth/reset-password`;
 
   const supabase = await createClient();
-  await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+  try {
+    await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+  } catch (error) {
+    // Still generic: a thrown transport error must not reveal whether the
+    // address exists or whether delivery succeeded.
+    console.error("Password reset request failed", error);
+  }
 
   return {
     error: null,

@@ -9,7 +9,10 @@
 import { createClient } from "@/lib/supabase/server";
 
 export type ResetPasswordState =
-  | { error: null; data: { role: "customer" | "admin" } }
+  | {
+      error: null;
+      data: { role: "customer" | "admin"; othersSignedOut: boolean };
+    }
   | { error: string; data: null };
 
 export async function resetPassword(
@@ -72,7 +75,17 @@ export async function resetPassword(
   }
 
   // Invalidate any sessions on other devices while keeping the current one.
-  await supabase.auth.signOut({ scope: "others" });
+  // A failed sign-out must not fail the password change, but the UI must not
+  // claim sessions were ended when they weren't.
+  let othersSignedOut = true;
+  try {
+    const { error: signOutError } = await supabase.auth.signOut({
+      scope: "others",
+    });
+    othersSignedOut = !signOutError;
+  } catch {
+    othersSignedOut = false;
+  }
 
   const role =
     (data.user.app_metadata?.role as "customer" | "admin" | undefined) ??
@@ -80,6 +93,6 @@ export async function resetPassword(
 
   return {
     error: null,
-    data: { role },
+    data: { role, othersSignedOut },
   };
 }

@@ -110,6 +110,24 @@ describe("resetPassword server action", () => {
       password: "Brand-new-password-123",
     });
     expect(mockSignOut).toHaveBeenCalledWith({ scope: "others" });
-    expect(result).toEqual({ error: null, data: { role: "admin" } });
+    expect(result).toEqual({
+      error: null,
+      data: { role: "admin", othersSignedOut: true },
+    });
+  });
+
+  it("still succeeds but reports when other sessions could not be revoked", async () => {
+    mockSignOut.mockResolvedValueOnce({ error: { message: "boom" } });
+
+    const result = await resetPassword(
+      null,
+      toFormData("Brand-new-password-123", "Brand-new-password-123"),
+    );
+
+    expect(result.error).toBeNull();
+    expect(result.data).toEqual({
+      role: "customer",
+      othersSignedOut: false,
+    });
   });
 });

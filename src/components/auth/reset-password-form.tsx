@@ -13,11 +13,48 @@ import {
 } from "@/components/auth/auth-shell";
 import type { ResetPasswordState } from "@/app/auth/reset-password/action";
 import { createClient } from "@/lib/supabase/client";
+import {
+  parseRecoveryLink,
+  type RecoveryLink,
+} from "@/lib/auth/recovery-link";
 
 type RecoveryStatus = "verifying" | "ready" | "invalid";
 
 const RECOVERY_SESSION_KEY = "fp_password_recovery_active";
 let inFlightVerification: Promise<RecoveryStatus> | null = null;
+
+async function verifyOtpToken(
+  supabase: ReturnType<typeof createClient>,
+  tokenHash: string,
+): Promise<boolean> {
+  const { error } = await supabase.auth.verifyOtp({
+    token_hash: tokenHash,
+    type: "recovery",
+  });
+  return !error;
+}
+
+async function exchangeImplicitSession(
+  supabase: ReturnType<typeof createClient>,
+  intent: Extract<RecoveryLink, { kind: "session" }>,
+): Promise<boolean> {
+  const { error } = await supabase.auth.setSession({
+    access_token: intent.accessToken,
+    refresh_token: intent.refreshToken,
+  });
+  return !error;
+}
+
+function clearRecoveryUrl(): void {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("token_hash");
+  url.searchParams.delete("type");
+  url.searchParams.delete("code");
+  url.searchParams.delete("access_token");
+  url.searchParams.delete("refresh_token");
+  url.hash = "";
+  window.history.replaceState(window.history.state, "", url.toString());
+}
 
 function verifyRecoverySession(): Promise<RecoveryStatus> {
   if (inFlightVerification) {
@@ -25,45 +62,35 @@ function verifyRecoverySession(): Promise<RecoveryStatus> {
   }
 
   const promise = (async (): Promise<RecoveryStatus> => {
-    const searchParams = new URLSearchParams(window.location.search);
-    const hashParams = new URLSearchParams(
-      window.location.hash.replace(/^#/, ""),
+    const intent = parseRecoveryLink(
+      window.location.search,
+      window.location.hash,
     );
 
-    if (
-      searchParams.has("error") ||
-      searchParams.has("error_description") ||
-      searchParams.has("error_code") ||
-      hashParams.has("error") ||
-      hashParams.has("error_description") ||
-      hashParams.has("error_code")
-    ) {
+    if (intent.kind === "error") {
       sessionStorage.removeItem(RECOVERY_SESSION_KEY);
       return "invalid";
     }
 
     const supabase = createClient();
-    const tokenHash = searchParams.get("token_hash");
-    const type = searchParams.get("type");
 
-    if (tokenHash && type === "recovery") {
-      const { error } = await supabase.auth.verifyOtp({
-        token_hash: tokenHash,
-        type: "recovery",
-      });
-      if (error) {
-        sessionStorage.removeItem(RECOVERY_SESSION_KEY);
-        return "invalid";
+    if (intent.kind === "token_hash" || intent.kind === "session") {
+      const ok =
+        intent.kind === "token_hash"
+          ? await verifyOtpToken(supabase, intent.tokenHash)
+          : await exchangeImplicitSession(supabase, intent);
+
+      if (ok) {
+        clearRecoveryUrl();
+        sessionStorage.setItem(RECOVERY_SESSION_KEY, "1");
+        return "ready";
       }
-      const cleanUrl = new URL(window.location.href);
-      cleanUrl.searchParams.delete("token_hash");
-      cleanUrl.searchParams.delete("type");
-      window.history.replaceState(window.history.state, "", cleanUrl.toString());
-      sessionStorage.setItem(RECOVERY_SESSION_KEY, "1");
-      return "ready";
+
+      sessionStorage.removeItem(RECOVERY_SESSION_KEY);
+      return "invalid";
     }
 
-    if (searchParams.has("code")) {
+    if (intent.kind === "code") {
       // createBrowserClient exchanges ?code= during _initialize() and strips it
       // from window.location.search once exchanged; getUser() awaits init.
       const { data, error } = await supabase.auth.getUser();
@@ -148,8 +175,9 @@ export function ResetPasswordForm({
         />
 
         <AuthSuccess>
-          Your password has been updated and all other sessions have been signed
-          out.
+          {state.data.othersSignedOut
+            ? "Your password has been updated and all other sessions have been signed out."
+            : "Your password has been updated. You may need to sign in again on other devices."}
         </AuthSuccess>
 
         <AuthPrimaryLink href={destination}>
