@@ -286,10 +286,11 @@
       // Use a production-ready SMTP server.
       //
       // Local development deliberately leaves this off and uses the bundled
-      // mail catcher (http://127.0.0.1:54324). The hosted project uses Resend;
-      // set these values in Dashboard -> Authentication -> SMTP Settings
-      // instead of here, because the credentials must not live in the repo.
-      // The values below document the mapping for reference (ADR-0003):
+      // mail catcher (http://127.0.0.1:54324). The hosted project uses
+      // Supabase's built-in mailer, so nothing needs to be set here (ADR-0004).
+      // The commented block documents the mapping if a verified sending domain
+      // ever becomes available (ADR-0003), since credentials must not live in
+      // the repo:
       //
       // "smtp": {
       //   "enabled": true,

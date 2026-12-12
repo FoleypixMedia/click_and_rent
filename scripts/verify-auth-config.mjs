@@ -59,39 +59,36 @@ async function checkAuthSettings() {
   );
 }
 
-async function checkResend() {
-  const resendKey = process.env.RESEND_API_KEY;
+async function checkPasswordReset() {
+  // Unknown address on purpose: Supabase answers 200 without sending mail, so
+  // this exercises the endpoint without consuming the email rate limit or
+  // spamming a real inbox.
+  const email = `auth-check-${Date.now()}@gmail.com`;
 
-  if (!resendKey) {
-    console.log("skip Resend checks: RESEND_API_KEY is not set");
-    return;
-  }
-
-  const response = await fetch("https://api.resend.com/domains", {
-    headers: { Authorization: `Bearer ${resendKey}` },
+  const response = await fetch(`${new URL(url).origin}/auth/v1/recover`, {
+    method: "POST",
+    headers: {
+      apikey: publishableKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ email }),
   }).catch(() => null);
 
-  if (!response?.ok) {
-    check(false, "Resend API key accepted", `HTTP ${response?.status ?? "network error"}`);
-    return;
-  }
-
-  const { data = [] } = await response.json();
-  const verified = data.filter((domain) => domain.status === "verified");
-
   check(
-    verified.length > 0,
-    "a verified Resend sending domain exists",
-    verified.length > 0
-      ? verified.map((domain) => domain.name).join(", ")
-      : data.length > 0
-        ? `domains present but not verified: ${data.map((domain) => `${domain.name} (${domain.status})`).join(", ")}`
-        : "add and verify a domain at https://resend.com/domains; until then Resend only emails the account owner from onboarding@resend.dev",
+    response?.status === 200 || response?.status === 204,
+    "password reset endpoint reachable",
+    response
+      ? `HTTP ${response.status}${
+          response.status === 429
+            ? " — email rate limit reached; retry later"
+            : ""
+        }`
+      : "network error",
   );
 }
 
 await checkAuthSettings();
-await checkResend();
+await checkPasswordReset();
 
 console.log(`Auth configuration — ${new URL(url).hostname}\n`);
 

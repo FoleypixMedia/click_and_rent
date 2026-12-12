@@ -1,7 +1,9 @@
 # ADR-0003: Email delivery via Resend (custom SMTP in Supabase)
 
 ## Status
-Accepted (2026-12-11; amended)
+Superseded by [ADR-0004](0004-email-delivery-via-supabase-mailer.md) (2026-12-12).
+Kept for history: no verified sending domain is available, so custom SMTP was
+not enabled.
 
 ## Context
 Supabase Auth sends confirmation and password-reset emails over SMTP. We want Resend to handle transactional email.

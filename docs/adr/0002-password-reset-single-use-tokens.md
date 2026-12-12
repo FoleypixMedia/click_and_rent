@@ -13,7 +13,7 @@ The sign-in page needs a "Forgot password?" path. Supabase Auth provides `resetP
 
 ## Consequences
 - One less table; reset security delegated to Supabase.
-- Requires SMTP delivery (see ADR-0003).
+- Requires email delivery (see ADR-0004).
 - Reset expiry is governed by Supabase project settings.
 
 ## Alternatives considered

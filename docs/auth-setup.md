@@ -3,7 +3,7 @@
 Configuration for the email/password auth feature (ticket #7). The decisions
 behind it are in [ADR-0001](adr/0001-email-password-with-server-side-sessions.md),
 [ADR-0002](adr/0002-password-reset-single-use-tokens.md) and
-[ADR-0003](adr/0003-email-delivery-via-resend.md).
+[ADR-0004](adr/0004-email-delivery-via-supabase-mailer.md).
 
 There are two places to configure, and they do not share settings:
 
@@ -43,8 +43,7 @@ npx supabase@3.6.0 config validate
 
 ## Hosted project
 
-These settings live in the Supabase dashboard, not in the repo, because the
-SMTP password is a credential. Set them once per project.
+These settings live in the Supabase dashboard, not in the repo.
 
 ### 1. Email confirmation off
 
@@ -54,38 +53,43 @@ Dashboard → **Authentication → Providers → Email**:
   user has to click a link before they can sign in.
 - Enable email sign-ups.
 
-### 2. SMTP through Resend
+### 2. Email delivery — Supabase's built-in mailer
 
-Dashboard → **Authentication → SMTP Settings** (custom SMTP):
+No custom SMTP is configured (ADR-0004): the project does not own a verified
+sending domain, and Resend cannot deliver to customers without one. Password-reset
+emails are sent by Supabase's own mailer.
 
-| Field | Value |
-| --- | --- |
-| Host | `smtp.resend.com` |
-| Port | `465` (SSL) or `587` (STARTTLS) |
-| Username | `resend` |
-| Password | the Resend API key (`re_...`) |
-| Sender email | an address on a verified Resend domain, e.g. `noreply@example.com` |
-| Sender name | `FoleyPix Media` |
+Dashboard → **Authentication → Email Templates**:
 
-The password is the API key exactly as Resend shows it — no surrounding quotes
-and **no trailing slash**.
+- Check the **Reset password** template.
+- The link must resolve to `<origin>/auth/reset-password` (ADR-0002). With the
+  default `{{ .ConfirmationURL }}` this works as long as the Site URL and
+  redirect allowlist below are correct.
 
-### 3. Verify a sending domain in Resend
+Optional polish:
 
-<https://resend.com/domains> → **Add domain** → publish the SPF/DKIM records
-Resend gives you → wait for **Verified**.
+- Set the sender name under **Authentication → SMTP Settings → Sender name**
+  without enabling custom SMTP, if the dashboard offers it for the built-in
+  mailer.
+- Built-in email is rate-limited (currently a low hourly cap on the free plan)
+  and more likely to land in spam than a dedicated provider. That is acceptable
+  until a domain is available.
 
-Until a domain is verified, Resend only accepts `onboarding@resend.dev` as the
-sender and only delivers to the Resend account owner's address. Password-reset
-emails to real customers cannot be delivered in that state.
+#### Later: switching to a custom domain
 
-### 4. Rate limits
+Once a domain can be verified, load
+[ADR-0003](adr/0003-email-delivery-via-resend.md) for the Resend SMTP mapping
+(host `smtp.resend.com`, port `465`/`587`, username `resend`, password = API key,
+sender on the verified domain). It is a dashboard-only change; no app code
+depends on the provider.
+
+### 3. Rate limits
 
 Dashboard → **Authentication → Rate Limits**. Start from the local values:
 
 | Limit | Value |
 | --- | --- |
-| Emails sent per hour | 30 (the plan and SMTP provider may cap this lower) |
+| Emails sent per hour | 30 (the plan's built-in mailer may cap this lower) |
 | Sign-ups / sign-ins per 5 minutes (per IP) | 30 |
 | Token refreshes per 5 minutes (per IP) | 150 |
 | Token verifications per 5 minutes (per IP) | 30 |
@@ -93,13 +97,13 @@ Dashboard → **Authentication → Rate Limits**. Start from the local values:
 Supabase rate limits are the brute-force and spam control; the app intentionally
 has no custom lockout (ADR-0001).
 
-### 5. Redirect URLs
+### 4. Redirect URLs
 
 Dashboard → **Authentication → URL Configuration**:
 
-- **Site URL**: the deployed origin, e.g. `https://your-app.example.com`.
+- **Site URL**: `https://clickandrent-one.vercel.app`.
 - **Redirect URLs**:
-  - `https://your-app.example.com/**`
+  - `https://clickandrent-one.vercel.app/**`
   - `http://localhost:3000/**` (so local development can exercise the same
     flows)
 
@@ -116,13 +120,31 @@ Reads `.env.local` and checks, without changing anything:
 
 - the hosted project has the email provider on, sign-ups open, and email
   confirmation off (the settings endpoint's `mailer_autoconfirm` flag);
-- `RESEND_API_KEY` is accepted and at least one sending domain is verified.
+- the password-reset endpoint accepts a request for an unknown address (a `200`
+  with no email sent, so it never consumes the email rate limit).
 
-The API does not expose SMTP credentials or the redirect allowlist, so those two
-still need a dashboard look. A non-zero exit means at least one check failed.
+The API does not expose SMTP settings, templates, or the redirect allowlist, so
+those still need a dashboard look. A non-zero exit means at least one check
+failed.
 
-## Rotating the Resend key
+Delivery itself cannot be verified without an inbox. To confirm the full reset
+flow, request a reset for a real address you control, open the email, follow the
+link to `/auth/reset-password`, and set a new password.
 
-If the key is exposed, create a new one in Resend, update the SMTP password in
-the Supabase dashboard, and update `RESEND_API_KEY` in `.env.local`. Deleting the
-old key in Resend invalidates it immediately.
+### Troubleshooting: 500 "Error sending recovery email"
+
+If `POST /auth/v1/recover` returns `500 unexpected_failure` with the message
+**Error sending recovery email**, the project still has custom SMTP enabled and
+the provider is rejecting the message — typically a sender on an unverified
+Resend domain (ADR-0003 → ADR-0004). Supabase surfaces provider failures as 500,
+not 4xx.
+
+Dashboard → **Authentication → SMTP Settings** → turn **Enable custom SMTP**
+off, so the built-in mailer is used. Retry the reset afterwards. A rate-limit
+problem returns `429` instead, not `500`.
+
+## Removing Resend
+
+`RESEND_API_KEY` is no longer used (ADR-0004). If it is still in `.env.local`,
+delete the line; also revoke the key at <https://resend.com/api-keys> so the old
+credential cannot be reused.
