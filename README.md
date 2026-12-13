@@ -38,9 +38,47 @@ Supabase is wired up for the App Router with cookie-based sessions via
 Copy `.env.example` to `.env.local` and fill in the project URL, publishable
 key, and (for admin operations) the service role key.
 
+Auth settings (email confirmation, Supabase's built-in mailer, rate limits,
+redirect URLs) are split between the committed `supabase/config.jsonc` for the
+local stack and the hosted project's dashboard. See
+[docs/auth-setup.md](docs/auth-setup.md), then run `npm run verify:auth` to check
+the hosted project.
+
 > **Good to know:** Cache Components is enabled, so reading the session
 > (`cookies()`) in a Server Component must happen behind a `<Suspense>`
 > boundary.
+
+## Testing
+
+```bash
+npm test        # Vitest, one shot
+npm run test:watch
+npm run typecheck
+```
+
+Supabase integration tests need their own credentials. Copy
+`.env.test.example` to `.env.test.local` and point `TEST_SUPABASE_*` at a
+**dedicated test project or the local stack** — never the app project, which a
+guard rejects. Without those variables the integration suites are skipped with
+a warning, and the unit tests still run.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run supabase:start` / `stop` | Boot or tear down the local Supabase stack (needs Docker) |
+| `npm run supabase:status` | Show local stack URLs and keys |
+| `npm run supabase:reset` | Re-apply migrations and `supabase/seed.sql` |
+| `npm run test:db` | Run the SQL suites in `supabase/tests/` against `TEST_DATABASE_URL` |
+
+`test:db` needs `TEST_DATABASE_URL` (see `.env.test.example`); it talks to
+Postgres directly, so no Docker is required. The runner wraps each suite in a
+transaction and rolls it back. Pointing `TEST_DATABASE_URL` at the app project
+is refused unless `ALLOW_APP_PROJECT_TESTS=1` is set.
+
+To apply migrations to a remote project:
+
+```bash
+npx supabase@3.6.0 db push --remote="$TEST_DATABASE_URL" --yes
+```
 
 ## Learn More
 
