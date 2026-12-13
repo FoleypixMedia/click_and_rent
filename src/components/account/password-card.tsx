@@ -7,6 +7,7 @@ import {
 } from "@/components/account/account-field";
 import { FormError } from "@/components/account/form-error";
 import type { ChangePasswordState } from "@/app/account/action";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 
 function KeyIcon() {
   return (
@@ -95,7 +96,7 @@ export function PasswordCard({
           type="password"
           autoComplete="new-password"
           required
-          minLength={8}
+          minLength={MIN_PASSWORD_LENGTH}
           helper="At least 8 characters."
         />
         <AccountField
@@ -104,7 +105,7 @@ export function PasswordCard({
           type="password"
           autoComplete="new-password"
           required
-          minLength={8}
+          minLength={MIN_PASSWORD_LENGTH}
         />
 
         <div className="pt-1">

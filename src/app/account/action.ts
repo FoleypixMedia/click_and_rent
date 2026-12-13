@@ -11,6 +11,11 @@
  */
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import {
+  MIN_PASSWORD_LENGTH,
+  passwordUpdateErrorMessage,
+  signOutOtherSessions,
+} from "@/lib/auth/password";
 
 export type UpdateProfileState =
   | { error: null; data: { fullName: string; phone: string | null } }
@@ -108,9 +113,9 @@ export async function changePassword(
     return { error: "Enter your current password.", data: null };
   }
 
-  if (newPassword.length < 8) {
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
     return {
-      error: "New password must be at least 8 characters.",
+      error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
       data: null,
     };
   }
@@ -160,21 +165,9 @@ export async function changePassword(
   });
 
   if (error || !data.user) {
-    const message = (error?.message ?? "").toLowerCase();
-    if (
-      error?.code === "same_password" ||
-      message.includes("different from the old password")
-    ) {
-      return {
-        error: "New password must be different from your current password.",
-        data: null,
-      };
-    }
-    if (error?.code === "weak_password") {
-      return {
-        error: "Please choose a stronger password (at least 8 characters).",
-        data: null,
-      };
+    const mapped = passwordUpdateErrorMessage(error);
+    if (mapped) {
+      return { error: mapped, data: null };
     }
     return {
       error: "Unable to change your password. Please try again.",
@@ -182,18 +175,8 @@ export async function changePassword(
     };
   }
 
-  // Keep the current session but end every other device. A failed sign-out
-  // must not fail the password change, but the UI must not claim sessions were
-  // ended when they weren't.
-  let othersSignedOut = true;
-  try {
-    const { error: signOutError } = await supabase.auth.signOut({
-      scope: "others",
-    });
-    othersSignedOut = !signOutError;
-  } catch {
-    othersSignedOut = false;
-  }
+  // Keep the current session but end every other device (ADR-0001).
+  const othersSignedOut = await signOutOtherSessions(supabase);
 
   return { error: null, data: { othersSignedOut } };
 }

@@ -9,6 +9,7 @@ The repo already wires Supabase Auth through `@supabase/ssr`: browser and server
 ## Decision
 - **Identity provider: Supabase Auth (GoTrue).** `auth.users` is authoritative; Supabase stores the bcrypt password hash internally. There is no custom password column.
 - **App profile: `public.profiles`** — `full_name` (required), `phone` (optional), `role`, timestamps; FK to `auth.users.id`. Created by a DB trigger on `auth.users` insert so every user has a profile.
+- **Display fields mirrored into auth metadata.** After a profile save, `full_name` and `phone` are copied into `auth.users.raw_user_meta_data` so the header can greet the user from the JWT without an extra query. `public.profiles` remains the source of truth; the metadata copy is a cache refreshed on save.
 - **Email/password only.** Emails normalized to lowercase.
 - **Email confirmation disabled** in Supabase Auth, so sign-up returns a session and the user is auto-logged-in.
 - **Sessions:** Supabase JWT access + refresh tokens in cookies, refreshed on every request by the proxy. Sign-out-everywhere uses `signOut({ scope: "global" })`.

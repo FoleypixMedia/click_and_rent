@@ -14,6 +14,7 @@
  * Signature matches Next.js server actions: `(prevState, formData)`.
  */
 import { createClient } from "@/lib/supabase/server";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 
 type RegisterState =
   | { error: null; data: { user: { id: string; email: string }; role: "customer" | "admin" } }
@@ -41,8 +42,11 @@ export async function register(
     return { error: "Please enter a valid email address.", data: null };
   }
 
-  if (password.length < 8) {
-    return { error: "Password must be at least 8 characters.", data: null };
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return {
+      error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
+      data: null,
+    };
   }
 
   if (password !== confirmPassword) {

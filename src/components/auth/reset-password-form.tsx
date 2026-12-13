@@ -13,6 +13,7 @@ import {
 } from "@/components/auth/auth-shell";
 import type { ResetPasswordState } from "@/app/auth/reset-password/action";
 import { createClient } from "@/lib/supabase/client";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 import {
   parseRecoveryLink,
   type RecoveryLink,
@@ -242,7 +243,7 @@ export function ResetPasswordForm({
           placeholder="Min. 8 characters"
           autoComplete="new-password"
           required
-          minLength={8}
+          minLength={MIN_PASSWORD_LENGTH}
         />
         <AuthField
           label="Confirm new password"
@@ -251,7 +252,7 @@ export function ResetPasswordForm({
           placeholder="Repeat password"
           autoComplete="new-password"
           required
-          minLength={8}
+          minLength={MIN_PASSWORD_LENGTH}
         />
 
         <div className="pt-3">

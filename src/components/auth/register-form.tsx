@@ -10,6 +10,7 @@ import {
   AuthSwitch,
 } from "@/components/auth/auth-shell";
 import type { RegisterState } from "@/app/auth/register/action";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 
 /**
  * Create-account form, matching the auth screenshot: full name, email,
@@ -76,7 +77,7 @@ export function RegisterForm({
           placeholder="Min. 8 characters"
           autoComplete="new-password"
           required
-          minLength={8}
+          minLength={MIN_PASSWORD_LENGTH}
         />
         <AuthField
           label="Confirm password"
@@ -85,7 +86,7 @@ export function RegisterForm({
           placeholder="Repeat password"
           autoComplete="new-password"
           required
-          minLength={8}
+          minLength={MIN_PASSWORD_LENGTH}
         />
 
         <div className="pt-3">

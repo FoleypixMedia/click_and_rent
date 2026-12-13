@@ -7,6 +7,11 @@
  * password via Supabase Auth, and signs out all other sessions afterwards.
  */
 import { createClient } from "@/lib/supabase/server";
+import {
+  MIN_PASSWORD_LENGTH,
+  passwordUpdateErrorMessage,
+  signOutOtherSessions,
+} from "@/lib/auth/password";
 
 export type ResetPasswordState =
   | {
@@ -22,9 +27,9 @@ export async function resetPassword(
   const password = (formData.get("password") as string) ?? "";
   const confirmPassword = (formData.get("confirmPassword") as string) ?? "";
 
-  if (password.length < 8) {
+  if (password.length < MIN_PASSWORD_LENGTH) {
     return {
-      error: "Password must be at least 8 characters.",
+      error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
       data: null,
     };
   }
@@ -50,21 +55,9 @@ export async function resetPassword(
   const { data, error } = await supabase.auth.updateUser({ password });
 
   if (error || !data.user) {
-    const message = (error?.message ?? "").toLowerCase();
-    if (
-      error?.code === "same_password" ||
-      message.includes("different from the old password")
-    ) {
-      return {
-        error: "New password must be different from your current password.",
-        data: null,
-      };
-    }
-    if (error?.code === "weak_password") {
-      return {
-        error: "Please choose a stronger password (at least 8 characters).",
-        data: null,
-      };
+    const mapped = passwordUpdateErrorMessage(error);
+    if (mapped) {
+      return { error: mapped, data: null };
     }
     return {
       error:
@@ -74,18 +67,9 @@ export async function resetPassword(
     };
   }
 
-  // Invalidate any sessions on other devices while keeping the current one.
-  // A failed sign-out must not fail the password change, but the UI must not
-  // claim sessions were ended when they weren't.
-  let othersSignedOut = true;
-  try {
-    const { error: signOutError } = await supabase.auth.signOut({
-      scope: "others",
-    });
-    othersSignedOut = !signOutError;
-  } catch {
-    othersSignedOut = false;
-  }
+  // Invalidate any sessions on other devices while keeping the current one
+  // (ADR-0001).
+  const othersSignedOut = await signOutOtherSessions(supabase);
 
   const role =
     (data.user.app_metadata?.role as "customer" | "admin" | undefined) ??
