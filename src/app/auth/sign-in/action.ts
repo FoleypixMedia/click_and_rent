@@ -16,8 +16,13 @@ export type SignInState =
         user: { id: string; email: string };
         role: "customer" | "admin";
       };
+      fieldErrors?: Record<string, string>;
     }
-  | { error: string; data: null };
+  | {
+      error: string;
+      data: null;
+      fieldErrors?: Record<string, string>;
+    };
 
 const GENERIC_ERROR = "Invalid email or password.";
 
@@ -27,9 +32,17 @@ export async function signIn(
 ): Promise<SignInState> {
   const email = ((formData.get("email") as string) ?? "").trim().toLowerCase();
   const password = (formData.get("password") as string) ?? "";
+  const fieldErrors: Record<string, string> = {};
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length === 0) {
-    return { error: GENERIC_ERROR, data: null };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    fieldErrors.email = "Please enter a valid email address.";
+  }
+  if (password.length === 0) {
+    fieldErrors.password = "Please enter your password.";
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return { error: GENERIC_ERROR, data: null, fieldErrors };
   }
 
   const supabase = await createClient();

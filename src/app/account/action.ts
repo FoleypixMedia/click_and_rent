@@ -18,12 +18,28 @@ import {
 } from "@/lib/auth/password";
 
 export type UpdateProfileState =
-  | { error: null; data: { fullName: string; phone: string | null } }
-  | { error: string; data: null };
+  | {
+      error: null;
+      data: { fullName: string; phone: string | null };
+      fieldErrors?: Record<string, string>;
+    }
+  | {
+      error: string;
+      data: null;
+      fieldErrors?: Record<string, string>;
+    };
 
 export type ChangePasswordState =
-  | { error: null; data: { othersSignedOut: boolean } }
-  | { error: string; data: null };
+  | {
+      error: null;
+      data: { othersSignedOut: boolean };
+      fieldErrors?: Record<string, string>;
+    }
+  | {
+      error: string;
+      data: null;
+      fieldErrors?: Record<string, string>;
+    };
 
 const PHONE_PATTERN = /^[0-9+()\-.\s]+$/;
 
@@ -34,20 +50,24 @@ export async function updateProfile(
   const fullName = ((formData.get("fullName") as string) ?? "").trim();
   const phoneInput = ((formData.get("phone") as string) ?? "").trim();
   const phone = phoneInput === "" ? null : phoneInput;
+  const fieldErrors: Record<string, string> = {};
 
   if (!fullName) {
-    return { error: "Full name is required.", data: null };
+    fieldErrors.fullName = "Full name is required.";
+  } else if (fullName.length > 120) {
+    fieldErrors.fullName = "Full name must be 120 characters or fewer.";
   }
 
-  if (fullName.length > 120) {
-    return { error: "Full name must be 120 characters or fewer.", data: null };
+  if (phone && (phone.length < 6 || phone.length > 32 || !PHONE_PATTERN.test(phone))) {
+    fieldErrors.phone = "Please enter a valid phone number.";
   }
 
-  if (
-    phone &&
-    (phone.length < 6 || phone.length > 32 || !PHONE_PATTERN.test(phone))
-  ) {
-    return { error: "Please enter a valid phone number.", data: null };
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      error: "Please fix the fields marked below and try again.",
+      data: null,
+      fieldErrors,
+    };
   }
 
   const supabase = await createClient();
@@ -108,29 +128,29 @@ export async function changePassword(
   const currentPassword = (formData.get("currentPassword") as string) ?? "";
   const newPassword = (formData.get("newPassword") as string) ?? "";
   const confirmPassword = (formData.get("confirmPassword") as string) ?? "";
+  const fieldErrors: Record<string, string> = {};
 
   if (!currentPassword) {
-    return { error: "Enter your current password.", data: null };
+    fieldErrors.currentPassword = "Enter your current password.";
   }
 
   if (newPassword.length < MIN_PASSWORD_LENGTH) {
-    return {
-      error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
-      data: null,
-    };
+    fieldErrors.newPassword = `New password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
   }
 
   if (newPassword !== confirmPassword) {
-    return {
-      error: "New password and confirmation do not match.",
-      data: null,
-    };
+    fieldErrors.confirmPassword = "New password and confirmation do not match.";
   }
 
-  if (newPassword === currentPassword) {
+  if (newPassword && newPassword === currentPassword) {
+    fieldErrors.newPassword = "New password must be different from your current password.";
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
     return {
-      error: "New password must be different from your current password.",
+      error: "Please fix the fields marked below and try again.",
       data: null,
+      fieldErrors,
     };
   }
 

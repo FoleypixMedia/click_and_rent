@@ -11,6 +11,7 @@ import {
   AuthSuccess,
   AuthSwitch,
 } from "@/components/auth/auth-shell";
+import { Skeleton } from "@/components/feedback/skeleton";
 import type { ResetPasswordState } from "@/app/auth/reset-password/action";
 import { createClient } from "@/lib/supabase/client";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
@@ -198,9 +199,10 @@ export function ResetPasswordForm({
 
         <div
           role="status"
-          className="border border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground"
+          className="flex flex-col items-center gap-3 border border-border bg-muted/50 px-6 py-8 text-center"
         >
-          Verifying your reset link…
+          <Skeleton className="w-24 h-24 rounded-full mb-2" />
+          <p className="text-sm text-muted-foreground">Verifying your reset link…</p>
         </div>
       </>
     );
@@ -244,6 +246,7 @@ export function ResetPasswordForm({
           autoComplete="new-password"
           required
           minLength={MIN_PASSWORD_LENGTH}
+          error={state?.fieldErrors?.password}
         />
         <AuthField
           label="Confirm new password"
@@ -253,6 +256,7 @@ export function ResetPasswordForm({
           autoComplete="new-password"
           required
           minLength={MIN_PASSWORD_LENGTH}
+          error={state?.fieldErrors?.confirmPassword}
         />
 
         <div className="pt-3">

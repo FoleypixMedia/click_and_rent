@@ -18,7 +18,17 @@ import { isDeletionConfirmed } from "@/lib/account/delete-confirmation";
  * Deletion only reports failures. A successful call redirects, so there is no
  * success state to render.
  */
-export type DeleteAccountState = { error: string; data: null };
+export type DeleteAccountState =
+  | {
+      error: string;
+      data: null;
+      fieldErrors?: Record<string, string>;
+    }
+  | {
+      error: string;
+      data: null;
+      fieldErrors?: Record<string, string>;
+    };
 
 export async function deleteAccount(
   _prevState: DeleteAccountState | null,
@@ -36,10 +46,14 @@ export async function deleteAccount(
     };
   }
 
+  const fieldErrors: Record<string, string> = {};
+
   if (!isDeletionConfirmed(userData.user.email, confirmation)) {
+    fieldErrors.confirmation = "Type your account email to confirm deletion.";
     return {
-      error: "Type your account email to confirm deletion.",
+      error: "Please fix the field marked below and try again.",
       data: null,
+      fieldErrors,
     };
   }
 

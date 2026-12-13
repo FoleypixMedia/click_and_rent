@@ -73,7 +73,10 @@ describe("deleteAccount server action", () => {
     const result = await deleteAccount(null, toFormData("   "));
 
     expect(result.data).toBeNull();
-    expect(result.error).toContain("email");
+    expect(result.error).toContain("fix the field");
+    expect(result.fieldErrors).toEqual({
+      confirmation: "Type your account email to confirm deletion.",
+    });
     expect(mockDeleteUser).not.toHaveBeenCalled();
     expect(mockSignOut).not.toHaveBeenCalled();
     expect(mockRedirect).not.toHaveBeenCalled();
@@ -86,7 +89,10 @@ describe("deleteAccount server action", () => {
     );
 
     expect(result.data).toBeNull();
-    expect(result.error).toContain("email");
+    expect(result.error).toContain("fix the field");
+    expect(result.fieldErrors).toEqual({
+      confirmation: "Type your account email to confirm deletion.",
+    });
     expect(mockDeleteUser).not.toHaveBeenCalled();
   });
 

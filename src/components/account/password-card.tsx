@@ -89,6 +89,7 @@ export function PasswordCard({
           type="password"
           autoComplete="current-password"
           required
+          error={state?.fieldErrors?.currentPassword}
         />
         <AccountField
           label="New password"
@@ -98,6 +99,7 @@ export function PasswordCard({
           required
           minLength={MIN_PASSWORD_LENGTH}
           helper="At least 8 characters."
+          error={state?.fieldErrors?.newPassword}
         />
         <AccountField
           label="Confirm new password"
@@ -106,6 +108,7 @@ export function PasswordCard({
           autoComplete="new-password"
           required
           minLength={MIN_PASSWORD_LENGTH}
+          error={state?.fieldErrors?.confirmPassword}
         />
 
         <div className="pt-1">

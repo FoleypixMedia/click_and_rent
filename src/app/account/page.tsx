@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { SiteHeader } from "@/components/site-header";
 import { SiteHeaderSession } from "@/components/site-header-session";
+import { Skeleton } from "@/components/feedback/skeleton";
 import { createClient } from "@/lib/supabase/server";
 import { changePassword, updateProfile } from "@/app/account/action";
 import { deleteAccount } from "@/app/account/delete-action";
@@ -143,6 +144,32 @@ export default function AccountPage() {
       fallback={
         <div className="flex min-h-dvh flex-col">
           <SiteHeader current="/account" />
+          <main className="mx-auto w-full max-w-[1600px] flex-1 px-6 py-12">
+            <div className="flex flex-wrap items-start justify-between gap-6">
+              <div className="min-w-0">
+                <Skeleton className="h-10 w-48" />
+                <Skeleton className="mt-3 h-6 w-32" />
+                <Skeleton className="mt-4 h-4 w-64" />
+              </div>
+            </div>
+            <div className="mt-10 grid items-start gap-6 lg:grid-cols-2">
+              <article className="rounded-2xl border border-border bg-card p-7 sm:p-9">
+                <Skeleton className="h-8 w-24" />
+                <Skeleton className="mt-3 h-6 w-48" />
+                <Skeleton className="mt-7 h-4 w-full" />
+                <Skeleton className="mt-3.5 h-4 w-full" />
+                <Skeleton className="mt-3.5 h-4 w-1/2" />
+                <Skeleton className="mt-3.5 h-4 w-1/2" />
+                <Skeleton className="mt-3.5 h-4 w-1/3" />
+              </article>
+              <article className="rounded-2xl border border-border bg-card p-7 sm:p-9">
+                <Skeleton className="h-8 w-24" />
+                <Skeleton className="mt-3 h-6 w-48" />
+                <Skeleton className="mt-5 h-4 w-full" />
+                <Skeleton className="mt-6 h-10 w-full" />
+              </article>
+            </div>
+          </main>
         </div>
       }
     >

@@ -54,6 +54,7 @@ export function RegisterForm({
           placeholder="Juan dela Cruz"
           autoComplete="name"
           required
+          error={state?.fieldErrors?.fullName}
         />
         <AuthField
           label="Email address"
@@ -62,6 +63,7 @@ export function RegisterForm({
           placeholder="you@example.com"
           autoComplete="email"
           required
+          error={state?.fieldErrors?.email}
         />
         <AuthField
           label="Phone number"
@@ -69,6 +71,7 @@ export function RegisterForm({
           type="tel"
           placeholder="09123456789"
           autoComplete="tel"
+          error={state?.fieldErrors?.phone}
         />
         <AuthField
           label="Password"
@@ -78,6 +81,7 @@ export function RegisterForm({
           autoComplete="new-password"
           required
           minLength={MIN_PASSWORD_LENGTH}
+          error={state?.fieldErrors?.password}
         />
         <AuthField
           label="Confirm password"
@@ -87,6 +91,7 @@ export function RegisterForm({
           autoComplete="new-password"
           required
           minLength={MIN_PASSWORD_LENGTH}
+          error={state?.fieldErrors?.confirmPassword}
         />
 
         <div className="pt-3">

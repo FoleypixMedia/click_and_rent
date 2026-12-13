@@ -102,6 +102,7 @@ export function DeleteAccountCard({
                 confirm deletion.
               </>
             }
+            error={state?.fieldErrors?.confirmation}
           />
 
           <button

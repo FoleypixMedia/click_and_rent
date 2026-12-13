@@ -15,6 +15,7 @@ import {
   hasActiveFilters,
   type CatalogFilters,
 } from "@/lib/equipment/catalog";
+import { Skeleton } from "@/components/feedback/skeleton";
 
 const POLICY = [
   {
@@ -127,7 +128,11 @@ function ChevronIcon({ className = "size-4" }: { className?: string }) {
   );
 }
 
-export function EquipmentCatalog() {
+export function EquipmentCatalog({
+  isLoading = false,
+}: {
+  isLoading?: boolean;
+}) {
   const [filters, setFilters] = useState<CatalogFilters>(DEFAULT_FILTERS);
 
   const results = useMemo(
@@ -336,7 +341,29 @@ export function EquipmentCatalog() {
           </div>
         </div>
 
-        {results.length === 0 ? (
+        {isLoading ? (
+          <div className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+            {[1, 2, 3, 4, 5, 6].map((index) => (
+              <article
+                key={index}
+                className="flex flex-col overflow-hidden rounded-xl border border-border bg-card"
+              >
+                <div className="relative aspect-[16/10]">
+                  <Skeleton className="absolute inset-0 h-full w-full" />
+                </div>
+                <div className="flex flex-1 flex-col p-5">
+                  <Skeleton className="mt-2 h-4 w-16" />
+                  <Skeleton className="mt-2 h-5 w-3/4" />
+                  <Skeleton className="mt-1 h-4 w-1/2" />
+                  <div className="mt-auto flex items-center justify-between gap-3 pt-8">
+                    <Skeleton className="h-8 w-1/3" />
+                    <Skeleton className="h-10 w-1/4" />
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : results.length === 0 ? (
           <div className="mt-6 rounded-xl border border-dashed border-border bg-card px-6 py-16 text-center">
             <h2 className="font-display text-xl font-semibold uppercase">
               No equipment matches

@@ -224,6 +224,7 @@ export function ProfileCard({
             defaultValue={fullName}
             autoComplete="name"
             required
+            error={state?.fieldErrors?.fullName}
           />
           <AccountField
             label="Phone number"
@@ -232,6 +233,7 @@ export function ProfileCard({
             defaultValue={phone}
             placeholder="09123456789"
             autoComplete="tel"
+            error={state?.fieldErrors?.phone}
           />
 
           <button
