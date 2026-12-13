@@ -5,6 +5,7 @@ import {
   ACCOUNT_PRIMARY_BUTTON,
   AccountField,
 } from "@/components/account/account-field";
+import { FormError } from "@/components/account/form-error";
 import type { ChangePasswordState } from "@/app/account/action";
 
 function KeyIcon() {
@@ -66,12 +67,7 @@ export function PasswordCard({
       </div>
 
       {state?.error ? (
-        <p
-          role="alert"
-          className="mt-5 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-        >
-          {state.error}
-        </p>
+        <FormError className="mt-5">{state.error}</FormError>
       ) : null}
 
       {state?.data ? (

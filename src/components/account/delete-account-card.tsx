@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { AccountField } from "@/components/account/account-field";
+import { FormError } from "@/components/account/form-error";
 import { isDeletionConfirmed } from "@/lib/account/delete-confirmation";
 import type { DeleteAccountState } from "@/app/account/delete-action";
 
@@ -83,12 +84,7 @@ export function DeleteAccountCard({
           className="space-y-5 border-t border-destructive/30 px-4 py-5"
         >
           {state?.error ? (
-            <p
-              role="alert"
-              className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-            >
-              {state.error}
-            </p>
+            <FormError>{state.error}</FormError>
           ) : null}
 
           <AccountField

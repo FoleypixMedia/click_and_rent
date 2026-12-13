@@ -149,4 +149,15 @@ describe("deleteAccount server action", () => {
     expect(mockDeleteUser).toHaveBeenCalledWith("user-1");
     expect(mockRedirect).toHaveBeenCalledWith("/");
   });
+
+  it("still redirects when sign-out reports an error", async () => {
+    mockSignOut.mockResolvedValueOnce({ error: { message: "session gone" } });
+
+    await expect(
+      deleteAccount(null, toFormData("jane@example.com")),
+    ).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mockDeleteUser).toHaveBeenCalledWith("user-1");
+    expect(mockRedirect).toHaveBeenCalledWith("/");
+  });
 });

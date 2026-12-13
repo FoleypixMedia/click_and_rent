@@ -68,7 +68,18 @@ export async function deleteAccount(
   }
 
   try {
-    await supabase.auth.signOut({ scope: "local" });
+    const { error: signOutError } = await supabase.auth.signOut({
+      scope: "local",
+    });
+
+    if (signOutError) {
+      // Local scope removes the cookies before the network call, so this is
+      // informational; the account is already gone either way.
+      console.error(
+        "Account deleted but local sign-out reported an error",
+        signOutError,
+      );
+    }
   } catch (error) {
     // The account is already gone; any stale cookies fail to refresh and the
     // proxy returns the visitor to an anonymous state.

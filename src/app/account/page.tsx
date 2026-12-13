@@ -17,10 +17,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+type Role = "customer" | "admin";
+
 type Profile = {
   full_name: string | null;
   phone: string | null;
-  role: string | null;
+  role: Role | null;
   created_at: string | null;
 };
 
@@ -60,13 +62,12 @@ async function ProfileBody() {
 
   // Profiles is the source of truth (GLOSSARY); fall back to auth metadata only
   // if the row is missing so the page still renders.
-  let profile: Profile | null = null;
   const { data: profileData } = await supabase
     .from("profiles")
     .select("full_name, phone, role, created_at")
     .eq("id", user.id)
     .maybeSingle();
-  profile = (profileData as Profile | null) ?? null;
+  const profile = (profileData as Profile | null) ?? null;
 
   const metadata = (user.user_metadata ?? {}) as {
     full_name?: string;
@@ -79,7 +80,7 @@ async function ProfileBody() {
     user.email?.split("@")[0] ||
     "FoleyPix member";
   const phone = profile?.phone ?? metadata.phone ?? "";
-  const role =
+  const role: Role =
     (profile?.role ?? user.app_metadata?.role) === "admin"
       ? "admin"
       : "customer";

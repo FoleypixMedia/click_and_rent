@@ -6,6 +6,7 @@ import {
   ACCOUNT_PRIMARY_BUTTON,
   AccountField,
 } from "@/components/account/account-field";
+import { FormError } from "@/components/account/form-error";
 import type { UpdateProfileState } from "@/app/account/action";
 
 function MailIcon() {
@@ -214,12 +215,7 @@ export function ProfileCard({
           className="space-y-5 border-t border-border px-4 py-5"
         >
           {state?.error ? (
-            <p
-              role="alert"
-              className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-            >
-              {state.error}
-            </p>
+            <FormError>{state.error}</FormError>
           ) : null}
 
           <AccountField
