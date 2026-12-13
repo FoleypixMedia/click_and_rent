@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { SiteHeader, type HeaderUser } from "@/components/site-header";
 
@@ -9,6 +10,11 @@ import { SiteHeader, type HeaderUser } from "@/components/site-header";
  * Components: only the account chip depends on request cookies.
  */
 async function HeaderWithSession({ current }: { current: string }) {
+  // Validating the session compares the JWT's expiry with the current time, so
+  // it is time-dependent and cannot be prerendered. Wait for a real request
+  // first; the Suspense boundary streams this part in.
+  await connection();
+
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
