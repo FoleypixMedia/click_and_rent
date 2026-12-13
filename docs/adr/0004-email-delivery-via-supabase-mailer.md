@@ -14,8 +14,8 @@ account owner, so password resets for real customers would silently fail.
 Supabase Auth ships with a built-in mailer that needs no domain or credentials.
 
 ## Decision
-- **Use Supabase's built-in email delivery for the hosted project.** Do not set
-  custom SMTP for now.
+- **Use Supabase's built-in email delivery for the hosted project as a
+  temporary setup.** Do not set custom SMTP for now.
 - **App code never calls an email provider directly.** It triggers Supabase
   sends (`resetPasswordForEmail`, sign-up confirmations when enabled) and
   Supabase delivers the message.
@@ -30,12 +30,14 @@ Supabase Auth ships with a built-in mailer that needs no domain or credentials.
   mapping still applies at that point.
 
 ## Consequences
-- Password reset works without owning a domain.
+- Password reset can be tested for organization team members, but the built-in
+  mailer refuses addresses outside that team. It is not a working customer
+  delivery solution.
 - Deliverability is weaker than a dedicated provider: mail comes from Supabase's
-  shared sender, can land in spam, and is subject to Supabase's built-in email
-  rate limits (currently a low hourly cap on the free plan). The app shows a
-  neutral "if that address exists, a link is on its way" response, so users are
-  not told whether delivery succeeded.
+  shared sender, can land in spam, and is subject to the built-in mailer's
+  2-emails-per-hour limit on every plan. The app shows a neutral "if that
+  address exists, a link is on its way" response, so users are not told whether
+  delivery succeeded.
 - Supabase's default templates are generic until customized in the dashboard.
 - A production domain with SPF/DKIM remains a follow-up before launch at scale.
 

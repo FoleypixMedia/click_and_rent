@@ -71,9 +71,11 @@ Optional polish:
 - Set the sender name under **Authentication → SMTP Settings → Sender name**
   without enabling custom SMTP, if the dashboard offers it for the built-in
   mailer.
-- Built-in email is rate-limited (currently a low hourly cap on the free plan)
-  and more likely to land in spam than a dedicated provider. That is acceptable
-  until a domain is available.
+- Built-in email is only delivered to organization team addresses, is limited
+  to 2 emails/hour on every plan, and is more likely to land in spam than a
+  dedicated provider. It is suitable for setup and testing, not customer-facing
+  authentication. Supabase recommends custom SMTP or a Send Email hook for
+  production.
 
 #### Later: switching to a custom domain
 
@@ -89,7 +91,7 @@ Dashboard → **Authentication → Rate Limits**. Start from the local values:
 
 | Limit | Value |
 | --- | --- |
-| Emails sent per hour | 30 (the plan's built-in mailer may cap this lower) |
+| Emails sent per hour | 30 for custom SMTP/dashboard setup; built-in mailer remains at 2/hour |
 | Sign-ups / sign-ins per 5 minutes (per IP) | 30 |
 | Token refreshes per 5 minutes (per IP) | 150 |
 | Token verifications per 5 minutes (per IP) | 30 |
