@@ -14,6 +14,12 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
 
+## GitHub ↔ Jira mapping (Sprint 2 onward)
+
+Jira (`calumpianojohnpaul.atlassian.net`, project **SCRUM**, board `1`) is the **planning and reporting ledger**: sprints, epics, goals, and assignees live there and are updated at standup and sprint close, not live. **GitHub is the working queue** that agents read and write; this file's `gh` conventions are authoritative for `/implement`, `/to-tickets`, and `/triage`.
+
+Sprint 2 GitHub issues are mirrored from Jira stories and each body carries a `Mirrors Jira [SCRUM-…]` backlink. The GitHub milestone **Sprint 2** (due 2026-12-19) mirrors Jira *SCRUM Sprint 2*. At sprint close: post the commit/PR link as a comment on the Jira ticket, move it to Done, and close the GitHub issue.
+
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
 File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. In a fork, `gh` can default to the upstream parent, so before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner` and confirm it with the user if it is not their repo.
