@@ -64,7 +64,10 @@ describe("changePassword server action", () => {
     );
 
     expect(result.data).toBeNull();
-    expect(result.error).toContain("current password");
+    expect(result.error).toContain("fix the fields");
+    expect(result.fieldErrors).toEqual({
+      currentPassword: "Enter your current password.",
+    });
     expect(mockGetUser).not.toHaveBeenCalled();
   });
 
@@ -75,7 +78,10 @@ describe("changePassword server action", () => {
     );
 
     expect(result.data).toBeNull();
-    expect(result.error).toContain("8");
+    expect(result.error).toContain("fix the fields");
+    expect(result.fieldErrors).toEqual({
+      newPassword: "New password must be at least 8 characters.",
+    });
     expect(mockGetUser).not.toHaveBeenCalled();
   });
 
@@ -86,7 +92,10 @@ describe("changePassword server action", () => {
     );
 
     expect(result.data).toBeNull();
-    expect(result.error).toContain("match");
+    expect(result.error).toContain("fix the fields");
+    expect(result.fieldErrors).toEqual({
+      confirmPassword: "New password and confirmation do not match.",
+    });
     expect(mockGetUser).not.toHaveBeenCalled();
   });
 
@@ -97,7 +106,10 @@ describe("changePassword server action", () => {
     );
 
     expect(result.data).toBeNull();
-    expect(result.error).toContain("different");
+    expect(result.error).toContain("fix the fields");
+    expect(result.fieldErrors).toEqual({
+      newPassword: "New password must be different from your current password.",
+    });
     expect(mockGetUser).not.toHaveBeenCalled();
   });
 

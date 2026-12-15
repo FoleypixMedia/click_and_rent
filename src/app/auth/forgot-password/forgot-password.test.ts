@@ -38,7 +38,10 @@ describe("requestPasswordReset server action", () => {
     const result = await requestPasswordReset(null, toFormData("not-an-email"));
 
     expect(result.data).toBeNull();
-    expect(result.error).toBe("Please enter a valid email address.");
+    expect(result.error).toBe("Please fix the field marked below and try again.");
+    expect(result.fieldErrors).toEqual({
+      email: "Please enter a valid email address.",
+    });
     expect(mockResetPasswordForEmail).not.toHaveBeenCalled();
   });
 

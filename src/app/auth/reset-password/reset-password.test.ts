@@ -43,7 +43,10 @@ describe("resetPassword server action", () => {
     const result = await resetPassword(null, toFormData("short", "short"));
 
     expect(result.data).toBeNull();
-    expect(result.error).toContain("8");
+    expect(result.error).toContain("fix the fields");
+    expect(result.fieldErrors).toEqual({
+      password: "Password must be at least 8 characters.",
+    });
     expect(mockGetUser).not.toHaveBeenCalled();
   });
 
@@ -54,7 +57,10 @@ describe("resetPassword server action", () => {
     );
 
     expect(result.data).toBeNull();
-    expect(result.error).toContain("match");
+    expect(result.error).toContain("fix the fields");
+    expect(result.fieldErrors).toEqual({
+      confirmPassword: "Password and confirmation do not match.",
+    });
     expect(mockGetUser).not.toHaveBeenCalled();
   });
 

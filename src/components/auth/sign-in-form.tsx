@@ -52,6 +52,7 @@ export function SignInForm({
           placeholder="you@example.com"
           autoComplete="email"
           required
+          error={state?.fieldErrors?.email}
         />
         <AuthField
           label="Password"
@@ -68,6 +69,7 @@ export function SignInForm({
           placeholder="••••••••"
           autoComplete="current-password"
           required
+          error={state?.fieldErrors?.password}
         />
 
         <div className="pt-3">

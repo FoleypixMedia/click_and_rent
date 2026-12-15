@@ -17,8 +17,16 @@ import { createClient } from "@/lib/supabase/server";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 
 type RegisterState =
-  | { error: null; data: { user: { id: string; email: string }; role: "customer" | "admin" } }
-  | { error: string; data: null };
+  | {
+      error: null;
+      data: { user: { id: string; email: string }; role: "customer" | "admin" };
+      fieldErrors?: Record<string, string>;
+    }
+  | {
+      error: string;
+      data: null;
+      fieldErrors?: Record<string, string>;
+    };
 
 export async function register(
   _prevState: RegisterState | null,
@@ -34,23 +42,30 @@ export async function register(
 
   // --- Validation -----------------------------------------------------------
 
+  const fieldErrors: Record<string, string> = {};
+
   if (!fullName) {
-    return { error: "Full name is required.", data: null };
+    fieldErrors.fullName = "Full name is required.";
   }
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { error: "Please enter a valid email address.", data: null };
+    fieldErrors.email = "Please enter a valid email address.";
   }
 
   if (password.length < MIN_PASSWORD_LENGTH) {
-    return {
-      error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
-      data: null,
-    };
+    fieldErrors.password = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
   }
 
   if (password !== confirmPassword) {
-    return { error: "Password and confirm password do not match.", data: null };
+    fieldErrors.confirmPassword = "Password and confirmation do not match.";
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      error: "Please fix the fields marked below and try again.",
+      data: null,
+      fieldErrors,
+    };
   }
 
   // --- Sign up --------------------------------------------------------------

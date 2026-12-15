@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/brand";
+import { FieldError } from "@/components/feedback/field-error";
 
 /**
  * Shared frame for the authentication screens.
@@ -87,6 +88,7 @@ export function AuthField({
   autoComplete,
   required = false,
   minLength,
+  error,
 }: {
   label: string;
   labelAction?: ReactNode;
@@ -96,7 +98,9 @@ export function AuthField({
   autoComplete?: string;
   required?: boolean;
   minLength?: number;
+  error?: string;
 }) {
+  const errorId = `${name}-error`;
   return (
     <div className="block">
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -116,8 +120,15 @@ export function AuthField({
         autoComplete={autoComplete}
         required={required}
         minLength={minLength}
-        className="h-11 w-full rounded-lg border border-border bg-input px-4 text-sm text-foreground transition-colors placeholder:text-muted-foreground/60 focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:outline-none"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        className={`h-11 w-full rounded-lg bg-input px-4 text-sm text-foreground transition-colors placeholder:text-muted-foreground/60 focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:outline-none ${
+          error
+            ? "border-destructive focus-visible:ring-destructive"
+            : "border-border"
+        }`}
       />
+      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
     </div>
   );
 }

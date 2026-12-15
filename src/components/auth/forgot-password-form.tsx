@@ -88,6 +88,7 @@ function ForgotPasswordCard({
           placeholder="you@example.com"
           autoComplete="email"
           required
+          error={state?.fieldErrors?.email}
         />
 
         <div className="pt-3">

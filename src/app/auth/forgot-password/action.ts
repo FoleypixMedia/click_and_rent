@@ -11,8 +11,16 @@ import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 
 export type ForgotPasswordState =
-  | { error: null; data: { message: string } }
-  | { error: string; data: null };
+  | {
+      error: null;
+      data: { message: string };
+      fieldErrors?: Record<string, string>;
+    }
+  | {
+      error: string;
+      data: null;
+      fieldErrors?: Record<string, string>;
+    };
 
 const GENERIC_SUCCESS =
   "If an account exists for that email address, a password reset link is on its way. Check your inbox and spam folder.";
@@ -53,8 +61,14 @@ export async function requestPasswordReset(
 ): Promise<ForgotPasswordState> {
   const email = ((formData.get("email") as string) ?? "").trim().toLowerCase();
 
+  const fieldErrors: Record<string, string> = {};
+
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { error: "Please enter a valid email address.", data: null };
+    fieldErrors.email = "Please enter a valid email address.";
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return { error: "Please fix the field marked below and try again.", data: null, fieldErrors };
   }
 
   const origin = await getAppOrigin();

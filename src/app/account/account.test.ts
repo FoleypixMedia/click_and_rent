@@ -59,7 +59,10 @@ describe("updateProfile server action", () => {
     const result = await updateProfile(null, toFormData("   "));
 
     expect(result.data).toBeNull();
-    expect(result.error).toContain("required");
+    expect(result.error).toContain("fix the fields");
+    expect(result.fieldErrors).toEqual({
+      fullName: "Full name is required.",
+    });
     expect(mockFrom).not.toHaveBeenCalled();
   });
 
@@ -67,8 +70,46 @@ describe("updateProfile server action", () => {
     const result = await updateProfile(null, toFormData("Jane Doe", "abc"));
 
     expect(result.data).toBeNull();
-    expect(result.error).toContain("phone");
+    expect(result.error).toContain("fix the fields");
+    expect(result.fieldErrors).toEqual({
+      phone: "Please enter a valid phone number.",
+    });
     expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it("returns field errors for an invalid full name and phone", async () => {
+    const result = await updateProfile(null, toFormData("   ", "abc"));
+
+    expect(result.data).toBeNull();
+    expect(result.error).toContain("fix the fields");
+    expect(result.fieldErrors).toEqual({
+      fullName: "Full name is required.",
+      phone: "Please enter a valid phone number.",
+    });
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it("returns a field error for an over-long full name", async () => {
+    const result = await updateProfile(
+      null,
+      toFormData("A".repeat(121)),
+    );
+
+    expect(result.data).toBeNull();
+    expect(result.fieldErrors).toEqual({
+      fullName: "Full name must be 120 characters or fewer.",
+    });
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it("omits fieldErrors on success", async () => {
+    const result = await updateProfile(
+      null,
+      toFormData("Jane Doe", "0912 345 6789"),
+    );
+
+    expect(result.error).toBeNull();
+    expect(result.fieldErrors).toBeUndefined();
   });
 
   it("fails cleanly when there is no authenticated user", async () => {

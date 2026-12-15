@@ -17,8 +17,13 @@ export type ResetPasswordState =
   | {
       error: null;
       data: { role: "customer" | "admin"; othersSignedOut: boolean };
+      fieldErrors?: Record<string, string>;
     }
-  | { error: string; data: null };
+  | {
+      error: string;
+      data: null;
+      fieldErrors?: Record<string, string>;
+    };
 
 export async function resetPassword(
   _prevState: ResetPasswordState | null,
@@ -26,18 +31,21 @@ export async function resetPassword(
 ): Promise<ResetPasswordState> {
   const password = (formData.get("password") as string) ?? "";
   const confirmPassword = (formData.get("confirmPassword") as string) ?? "";
+  const fieldErrors: Record<string, string> = {};
 
   if (password.length < MIN_PASSWORD_LENGTH) {
-    return {
-      error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
-      data: null,
-    };
+    fieldErrors.password = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
   }
 
   if (password !== confirmPassword) {
+    fieldErrors.confirmPassword = "Password and confirmation do not match.";
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
     return {
-      error: "Password and confirm password do not match.",
+      error: "Please fix the fields marked below and try again.",
       data: null,
+      fieldErrors,
     };
   }
 

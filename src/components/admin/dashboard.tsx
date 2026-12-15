@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon } from "@/components/admin/icon";
+import { Skeleton } from "@/components/feedback/skeleton";
 
 /* ------------------------------------------------------------------- data */
 
@@ -73,7 +74,11 @@ function Donut() {
 
 /* -------------------------------------------------------------- dashboard */
 
-export function DashboardBody() {
+export function DashboardBody({
+  isLoading = false,
+}: {
+  isLoading?: boolean;
+}) {
   return (
     <div className="mx-auto w-full max-w-[1500px] px-6 py-8 xl:px-8">
       <div className="flex flex-wrap items-end justify-between gap-6">
@@ -119,8 +124,24 @@ export function DashboardBody() {
         </span>
       </div>
 
-      <div className="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total rental revenue" value="₱105,600" icon="revenue">
+      {isLoading ? (
+        <div className="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+          {[1, 2, 3, 4].map((index) => (
+            <article
+              key={index}
+              className="flex min-h-[168px] flex-col rounded-xl border border-border bg-card p-6"
+            >
+              <Skeleton className="mt-3 h-4 w-1/3" />
+              <Skeleton className="mt-auto pt-6 h-10 w-1/2" />
+              <div className="mt-auto pt-6">
+                <Skeleton className="h-1.5 overflow-hidden rounded-full bg-muted" />
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard label="Total rental revenue" value="₱105,600" icon="revenue">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 text-[11px] font-semibold text-accent">
               ↗ +207.0% <span className="font-normal">Vs Prev</span>
@@ -178,7 +199,8 @@ export function DashboardBody() {
             </span>
           </div>
         </StatCard>
-      </div>
+        </div>
+      )}
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[1.55fr_1fr]">
         <article className="rounded-xl border border-border bg-card p-6">
