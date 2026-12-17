@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SiteHeaderSession } from "@/components/site-header-session";
 import { EquipmentCatalog } from "@/components/equipment/equipment-catalog";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Equipment",
@@ -8,7 +9,61 @@ export const metadata: Metadata = {
     "Browse professional photography, videography, and production equipment available for rent.",
 };
 
-export default function EquipmentPage() {
+type EquipmentItem = {
+  id: string;
+  name: string;
+  category: string;
+  categoryLabel: string;
+  pricePerDay: number;
+  stock: number;
+  image: string | null;
+  imageHasBadge?: boolean;
+};
+
+async function fetchCatalog() {
+  const supabase = await createClient();
+
+  const { data: categories } = await supabase
+    .from("equipment_categories")
+    .select("id, name")
+    .eq("archived", false)
+    .order("name");
+
+  const { data: equipment } = await supabase
+    .from("equipment")
+    .select(
+      "id, name, serial_number, price_per_day, stock, image_url, category_id, equipment_categories(name)",
+    )
+    .eq("archived", false)
+    .order("name");
+
+  const items: EquipmentItem[] =
+    (equipment as Array<{
+      id: string;
+      name: string;
+      serial_number: string;
+      price_per_day: number;
+      stock: number;
+      image_url: string | null;
+      category_id: string;
+      equipment_categories: { name: string } | null;
+    }> | null)?.map((item) => ({
+      id: item.id,
+      name: item.name,
+      category: item.category_id,
+      categoryLabel: `${item.equipment_categories?.name ?? "Uncategorized"} · Item`,
+      pricePerDay: Number(item.price_per_day),
+      stock: item.stock,
+      image: item.image_url,
+      imageHasBadge: false,
+    })) ?? [];
+
+  return { items, categories: categories as Array<{ id: string; name: string }> | null };
+}
+
+export default async function EquipmentPage() {
+  const { items, categories } = await fetchCatalog();
+
   return (
     <div className="flex flex-1 flex-col">
       <SiteHeaderSession current="/equipment" />
@@ -17,7 +72,7 @@ export default function EquipmentPage() {
         <section className="border-b border-border bg-gradient-to-b from-background via-background to-muted/40 px-6 pt-20 pb-16">
           <div className="mx-auto w-full max-w-[1600px]">
             <span className="inline-flex items-center gap-2 rounded-full border border-accent/50 bg-accent/10 px-3.5 py-1.5 text-xs font-medium text-accent">
-              <span className="size-1.5 rounded-full bg-accent" />
+              <span className="size-1.5 rounded-full bg-accent" />{" "}
               Live Rental Availability
             </span>
 
@@ -32,7 +87,7 @@ export default function EquipmentPage() {
           </div>
         </section>
 
-        <EquipmentCatalog />
+        <EquipmentCatalog items={items} categories={categories} />
       </main>
     </div>
   );

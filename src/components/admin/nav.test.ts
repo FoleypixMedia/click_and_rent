@@ -14,6 +14,8 @@ describe("admin navigation", () => {
 
     expect(linked).toEqual([
       "Dashboard",
+      "Equipment",
+      "Rental Equipment",
       "Users",
       "User Activity Logs",
       "System Settings",

@@ -12,8 +12,8 @@ export type AdminNavItem = {
 export const ADMIN_NAV: AdminNavItem[] = [
   { label: "Dashboard", icon: "dashboard", href: "/admin", boxed: true },
   { label: "Calendar", icon: "calendar", boxed: true },
-  { label: "Equipment", icon: "equipment" },
-  { label: "Rental Equipment", icon: "clipboard" },
+  { label: "Equipment", icon: "equipment", href: "/admin/equipment" },
+  { label: "Rental Equipment", icon: "clipboard", href: "/admin/rental-equipment" },
   { label: "Packages", icon: "package" },
   { label: "Package Booking", icon: "booking" },
   { label: "Users", icon: "users", href: "/admin/users" },
