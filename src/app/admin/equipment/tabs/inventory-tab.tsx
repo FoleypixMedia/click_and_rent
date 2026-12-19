@@ -3,19 +3,8 @@
 import Image from "next/image";
 import { useState } from "react";
 import { archiveEquipment, restoreEquipment } from "@/app/admin/equipment/action";
-
-type EquipmentItem = {
-  id: string;
-  name: string;
-  serial_number: string;
-  price_per_day: number;
-  deprecated_value: number;
-  stock: number;
-  image_url: string | null;
-  archived: boolean;
-  category_id: string;
-  equipment_categories: { name: string } | null;
-};
+import { formatCurrency } from "@/lib/equipment/format";
+import type { AdminEquipment } from "../types";
 
 type ArchiveToggleResult = {
   id: string;
@@ -27,26 +16,16 @@ type ArchiveToggleResult = {
 
 export function EquipmentTab({
   items,
-  onAdd,
+  onView,
   onEdit,
 }: {
-  items: EquipmentItem[];
-  onAdd: () => void;
-  onEdit: (item: EquipmentItem) => void;
+  items: AdminEquipment[];
+  onView: (item: AdminEquipment) => void;
+  onEdit: (item: AdminEquipment) => void;
 }) {
   const [archiveResults, setArchiveResults] = useState<Record<string, ArchiveToggleResult>>({});
 
-  const formatCurrency = (value: number | null): string => {
-    if (value === null || value === undefined) return "—";
-    return new Intl.NumberFormat("en-PH", {
-      style: "currency",
-      currency: "PHP",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(value);
-  };
-
-  const handleArchive = async (item: EquipmentItem) => {
+  const handleArchive = async (item: AdminEquipment) => {
     setArchiveResults((prev) => ({
       ...prev,
       [item.id]: { id: item.id, name: item.name, archived: item.archived, success: false, error: null },
@@ -77,23 +56,6 @@ export function EquipmentTab({
 
   return (
     <div className="space-y-8">
-      <div className="flex items-end justify-between gap-4 mb-2">
-        <div>
-          <h2 className="text-[12px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-            Active equipment
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            {activeItems.length} item{activeItems.length !== 1 ? "s" : ""}
-          </p>
-        </div>
-        <button
-          onClick={onAdd}
-          className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-        >
-          + Add Equipment
-        </button>
-      </div>
-
       {activeItems.length === 0 ? (
         <p className="rounded-xl border border-border bg-card px-6 py-12 text-center text-sm text-muted-foreground">
           No active equipment yet.
@@ -183,16 +145,23 @@ export function EquipmentTab({
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() => onEdit(item)}
+                          onClick={() => onView(item)}
                           title="View equipment"
                           className="rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted transition-colors"
                         >
                           View
                         </button>
                         <button
+                          onClick={() => onEdit(item)}
+                          title="Edit equipment"
+                          className="rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted transition-colors"
+                        >
+                          Edit
+                        </button>
+                        <button
                           onClick={() => handleArchive(item)}
                           disabled={result?.success === false || !!result?.error}
-                          title={item.archived ? "Unarchive equipment" : "Archive equipment"}
+                          title="Archive equipment"
                           className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-60 ${
                             item.archived
                               ? "bg-accent text-accent-foreground border border-accent"
@@ -287,10 +256,9 @@ export function EquipmentTab({
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
                           <button
-                            onClick={() => onEdit(item)}
+                            onClick={() => onView(item)}
                             title="View equipment"
-                            className="rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground opacity-50 hover:bg-muted transition-colors disabled:opacity-100"
-                            disabled
+                            className="rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted transition-colors"
                           >
                             View
                           </button>

@@ -19,11 +19,9 @@ type ArchiveToggleResult = {
 
 export function CategoriesTab({
   items,
-  onAdd,
   onEdit,
 }: {
   items: CategoryItem[];
-  onAdd: () => void;
   onEdit: (cat: CategoryItem) => void;
 }) {
   const [archiveResults, setArchiveResults] = useState<Record<string, ArchiveToggleResult>>({});
@@ -59,23 +57,6 @@ export function CategoriesTab({
 
   return (
     <div className="space-y-8">
-      <div className="flex items-end justify-between gap-4 mb-2">
-        <div>
-          <h2 className="text-[12px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-            Equipment categories
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Separate from service categories · default depreciation rates configurable per category
-          </p>
-        </div>
-        <button
-          onClick={onAdd}
-          className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-        >
-          + Add Category
-        </button>
-      </div>
-
       {items.length === 0 ? (
         <p className="rounded-xl border border-border bg-card px-6 py-12 text-center text-sm text-muted-foreground">
           No categories yet.

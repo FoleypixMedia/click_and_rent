@@ -5,9 +5,11 @@ import { EquipmentTab } from "./tabs/inventory-tab";
 import { CategoriesTab } from "./tabs/categories-tab";
 import { StockHistoryTab } from "./tabs/stock-history-tab";
 import { AddEquipmentModal } from "./modals/add-equipment-modal";
+import { ViewEquipmentModal } from "./modals/view-equipment-modal";
 import { EditEquipmentModal } from "./modals/edit-equipment-modal";
 import { AddCategoryModal } from "./modals/add-category-modal";
 import { EditCategoryModal } from "./modals/edit-category-modal";
+import type { AdminCategory, AdminEquipment } from "./types";
 
 type Tab = "inventory" | "categories" | "stock-history";
 
@@ -17,42 +19,23 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "stock-history", label: "Stock History" },
 ];
 
-type DbCategory = {
-  id: string;
-  name: string;
-  archived: boolean;
-};
-
-type DbEquipment = {
-  id: string;
-  name: string;
-  serial_number: string;
-  price_per_day: number;
-  deprecated_value: number;
-  stock: number;
-  image_url: string | null;
-  archived: boolean;
-  category_id: string;
-  equipment_categories: { name: string } | null;
-};
-
 export function EquipmentPageClient({
   categories,
   equipment,
 }: {
-  categories: DbCategory[];
-  equipment: DbEquipment[];
+  categories: AdminCategory[];
+  equipment: AdminEquipment[];
 }) {
   const [activeTab, setActiveTab] = useState<Tab>("inventory");
   const [addEquipmentOpen, setAddEquipmentOpen] = useState(false);
+  const [viewEquipmentOpen, setViewEquipmentOpen] = useState(false);
   const [editEquipmentOpen, setEditEquipmentOpen] = useState(false);
   const [addCategoryOpen, setAddCategoryOpen] = useState(false);
   const [editCategoryOpen, setEditCategoryOpen] = useState(false);
-  const [selectedEquipment, setSelectedEquipment] = useState<DbEquipment | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState<DbCategory | null>(null);
+  const [selectedEquipment, setSelectedEquipment] = useState<AdminEquipment | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<AdminCategory | null>(null);
 
   const activeCategories = categories.filter((c) => !c.archived);
-  const activeEquipment = equipment.filter((e) => !e.archived);
 
   return (
     <div className="mx-auto w-full max-w-[1400px] px-6 py-8 xl:px-8">
@@ -82,7 +65,7 @@ export function EquipmentPageClient({
           {activeTab === "categories" && (
             <button
               onClick={() => setAddCategoryOpen(true)}
-              className="inline-flex h-10 items-center justify-center rounded-lg bg-background px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+              className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
             >
               Add Category
             </button>
@@ -90,7 +73,7 @@ export function EquipmentPageClient({
         </div>
       </div>
 
-      <div className="flex gap-1 border-b border-border pb-2">
+      <div className="flex gap-1 border-b border-border pb-2 mb-4">
         {TABS.map((tab) => (
           <button
             key={tab.key}
@@ -108,8 +91,11 @@ export function EquipmentPageClient({
 
       {activeTab === "inventory" && (
         <EquipmentTab
-          items={activeEquipment}
-          onAdd={() => setAddEquipmentOpen(true)}
+          items={equipment}
+          onView={(item) => {
+            setSelectedEquipment(item);
+            setViewEquipmentOpen(true);
+          }}
           onEdit={(item) => {
             setSelectedEquipment(item);
             setEditEquipmentOpen(true);
@@ -120,7 +106,6 @@ export function EquipmentPageClient({
       {activeTab === "categories" && (
         <CategoriesTab
           items={categories}
-          onAdd={() => setAddCategoryOpen(true)}
           onEdit={(cat) => {
             setSelectedCategory(cat);
             setEditCategoryOpen(true);
@@ -135,6 +120,19 @@ export function EquipmentPageClient({
         <AddEquipmentModal
           categories={activeCategories}
           onClose={() => setAddEquipmentOpen(false)}
+        />
+      )}
+      {viewEquipmentOpen && selectedEquipment && (
+        <ViewEquipmentModal
+          equipment={selectedEquipment}
+          onClose={() => {
+            setViewEquipmentOpen(false);
+            setSelectedEquipment(null);
+          }}
+          onEdit={() => {
+            setViewEquipmentOpen(false);
+            setEditEquipmentOpen(true);
+          }}
         />
       )}
       {editEquipmentOpen && selectedEquipment && (

@@ -364,6 +364,7 @@ describe("equipment server actions", () => {
       expect(mockInsert).toHaveBeenCalledWith({
         category_id: CATEGORY_ID,
         name: "Test Camera",
+        description: null,
         serial_number: "SN-12345",
         price_per_day: 1500,
         deprecated_value: 500,
@@ -380,6 +381,59 @@ describe("equipment server actions", () => {
           categoryId: CATEGORY_ID,
         },
       });
+    });
+
+    it("rejects a description over 1000 characters", async () => {
+      const result = await createEquipment(
+        null,
+        toEquipmentFormData({ description: "A".repeat(1001) }),
+      );
+
+      expect(result.data).toBeNull();
+      expect((result as EquipmentState).fieldErrors).toEqual({
+        description: "Description must be 1000 characters or fewer.",
+      });
+    });
+
+    it("rejects an image URL that is not http(s)", async () => {
+      const result = await createEquipment(
+        null,
+        toEquipmentFormData({ imageUrl: "ftp://example.com/image.png" }),
+      );
+
+      expect(result.data).toBeNull();
+      expect((result as EquipmentState).fieldErrors).toEqual({
+        imageUrl: "Image URL must start with http:// or https://.",
+      });
+    });
+
+    it("persists the description and a pasted image URL", async () => {
+      mockAdminClient();
+      mockEquipmentChain({
+        data: {
+          id: EQUIPMENT_ID,
+          name: "Test Camera",
+          serial_number: "SN-12345",
+          category_id: CATEGORY_ID,
+        },
+        error: null,
+      });
+
+      const result = await createEquipment(
+        null,
+        toEquipmentFormData({
+          description: "  Cinema camera body.  ",
+          imageUrl: "https://example.com/camera.png",
+        }),
+      );
+
+      expect(mockInsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          description: "Cinema camera body.",
+          image_url: "https://example.com/camera.png",
+        }),
+      );
+      expect(result.error).toBeNull();
     });
 
     it("creates equipment with an image upload", async () => {
@@ -471,6 +525,7 @@ describe("equipment server actions", () => {
       expect(mockUpdate).toHaveBeenCalledWith({
         category_id: CATEGORY_ID,
         name: "Updated Camera",
+        description: null,
         serial_number: "SN-12345",
         price_per_day: 2000,
         deprecated_value: 600,
@@ -479,6 +534,63 @@ describe("equipment server actions", () => {
       expect(mockEq).toHaveBeenCalledWith("id", EQUIPMENT_ID);
       expect(mockRevalidatePath).toHaveBeenCalledWith("/admin/equipment");
       expect(result.error).toBeNull();
+    });
+
+    it("updates the description and clears the image when the URL is empty", async () => {
+      mockAdminClient();
+      mockFrom.mockReturnValue({ update: mockUpdate });
+      mockUpdate.mockReturnValue({ eq: mockEq });
+      mockEq.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValue({
+        data: {
+          id: EQUIPMENT_ID,
+          name: "Updated Camera",
+          serial_number: "SN-12345",
+          category_id: CATEGORY_ID,
+        },
+        error: null,
+      });
+
+      const fd = new FormData();
+      fd.set("id", EQUIPMENT_ID);
+      fd.set("name", "Updated Camera");
+      fd.set("categoryId", CATEGORY_ID);
+      fd.set("serialNumber", "SN-12345");
+      fd.set("pricePerDay", "2000");
+      fd.set("deprecatedValue", "600");
+      fd.set("stock", "5");
+      fd.set("description", "Updated copy");
+      fd.set("imageUrl", "");
+
+      const result = await updateEquipment(null, fd);
+
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          description: "Updated copy",
+          image_url: null,
+        }),
+      );
+      expect(result.error).toBeNull();
+    });
+
+    it("rejects an invalid image URL on update", async () => {
+      const fd = new FormData();
+      fd.set("id", EQUIPMENT_ID);
+      fd.set("name", "Updated Camera");
+      fd.set("categoryId", CATEGORY_ID);
+      fd.set("serialNumber", "SN-12345");
+      fd.set("pricePerDay", "2000");
+      fd.set("deprecatedValue", "600");
+      fd.set("stock", "5");
+      fd.set("imageUrl", "javascript:alert(1)");
+
+      const result = await updateEquipment(null, fd);
+
+      expect(result.data).toBeNull();
+      expect((result as EquipmentState).fieldErrors).toEqual({
+        imageUrl: "Image URL must start with http:// or https://.",
+      });
     });
   });
 

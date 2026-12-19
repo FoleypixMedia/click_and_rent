@@ -53,6 +53,8 @@ const PRICE_NEGATIVE = "Price per day must be 0 or greater.";
 const DEPRECATED_NEGATIVE = "Deprecated value must be 0 or greater.";
 const STOCK_NEGATIVE = "Stock must be 0 or greater.";
 const CATEGORY_REQUIRED = "Choose a category.";
+const DESCRIPTION_TOO_LONG = "Description must be 1000 characters or fewer.";
+const IMAGE_URL_INVALID = "Image URL must start with http:// or https://.";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -75,6 +77,8 @@ function validateEquipment(fields: {
   pricePerDay: string;
   deprecatedValue: string;
   stock: string;
+  description: string;
+  imageUrl: string;
 }): Record<string, string> {
   const errors: Record<string, string> = {};
 
@@ -113,6 +117,14 @@ function validateEquipment(fields: {
     errors.stock = STOCK_NEGATIVE;
   } else if (stock < 0) {
     errors.stock = STOCK_NEGATIVE;
+  }
+
+  if (fields.description.length > 1000) {
+    errors.description = DESCRIPTION_TOO_LONG;
+  }
+
+  if (fields.imageUrl && !/^https?:\/\//i.test(fields.imageUrl)) {
+    errors.imageUrl = IMAGE_URL_INVALID;
   }
 
   return errors;
@@ -322,6 +334,8 @@ export async function createEquipment(
     (formData.get("deprecatedValue") as string) ?? ""
   ).trim();
   const stock = ((formData.get("stock") as string) ?? "0").trim();
+  const description = ((formData.get("description") as string) ?? "").trim();
+  const imageUrlInput = ((formData.get("imageUrl") as string) ?? "").trim();
 
   const errors = validateEquipment({
     name,
@@ -330,6 +344,8 @@ export async function createEquipment(
     pricePerDay,
     deprecatedValue,
     stock,
+    description,
+    imageUrl: imageUrlInput,
   });
 
   if (Object.keys(errors).length > 0) {
@@ -340,8 +356,8 @@ export async function createEquipment(
     };
   }
 
-  // Handle image upload if a file was provided.
-  let imageUrl: string | null = null;
+  // A pasted URL is used unless a file is uploaded (the file wins).
+  let imageUrl: string | null = imageUrlInput || null;
   const file = formData.get("image");
   if (file instanceof File && file.size > 0) {
     let service;
@@ -394,6 +410,7 @@ export async function createEquipment(
     .insert({
       category_id: categoryId,
       name,
+      description: description || null,
       serial_number: serialNumber,
       price_per_day: Number(pricePerDay),
       deprecated_value: Number(deprecatedValue),
@@ -455,6 +472,8 @@ export async function updateEquipment(
     (formData.get("deprecatedValue") as string) ?? ""
   ).trim();
   const stock = ((formData.get("stock") as string) ?? "0").trim();
+  const description = ((formData.get("description") as string) ?? "").trim();
+  const imageUrlInput = ((formData.get("imageUrl") as string) ?? "").trim();
 
   const errors = validateEquipment({
     name,
@@ -463,6 +482,8 @@ export async function updateEquipment(
     pricePerDay,
     deprecatedValue,
     stock,
+    description,
+    imageUrl: imageUrlInput,
   });
 
   if (Object.keys(errors).length > 0) {
@@ -473,8 +494,10 @@ export async function updateEquipment(
     };
   }
 
-  // Handle image upload if a new file was provided.
-  let imageUrl: string | null = null;
+  // A newly uploaded file wins; otherwise a submitted imageUrl (possibly
+  // empty, to clear) replaces the stored image. If neither is present the
+  // existing image is left untouched.
+  let imageUrl: string | null | undefined;
   const file = formData.get("image");
   if (file instanceof File && file.size > 0) {
     let service;
@@ -510,6 +533,8 @@ export async function updateEquipment(
       .getPublicUrl(fileName);
 
     imageUrl = urlData.publicUrl;
+  } else if (formData.has("imageUrl")) {
+    imageUrl = imageUrlInput || null;
   }
 
   let service;
@@ -525,13 +550,14 @@ export async function updateEquipment(
   const updateData: Record<string, unknown> = {
     category_id: categoryId,
     name,
+    description: description || null,
     serial_number: serialNumber,
     price_per_day: Number(pricePerDay),
     deprecated_value: Number(deprecatedValue),
     stock: Number(stock),
   };
 
-  if (imageUrl) {
+  if (imageUrl !== undefined) {
     updateData.image_url = imageUrl;
   }
 

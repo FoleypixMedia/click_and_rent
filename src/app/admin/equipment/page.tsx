@@ -3,28 +3,10 @@ import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth/admin";
 import { createClient } from "@/lib/supabase/server";
 import { EquipmentPageClient } from "./equipment-page-client";
+import type { AdminCategory, AdminEquipment } from "./types";
 
 export const metadata: Metadata = {
   title: "Equipment",
-};
-
-type DbCategory = {
-  id: string;
-  name: string;
-  archived: boolean;
-};
-
-type DbEquipment = {
-  id: string;
-  name: string;
-  serial_number: string;
-  price_per_day: number;
-  deprecated_value: number;
-  stock: number;
-  image_url: string | null;
-  archived: boolean;
-  category_id: string;
-  equipment_categories: { name: string } | null;
 };
 
 async function fetchCatalogData() {
@@ -40,7 +22,7 @@ async function fetchCatalogData() {
   const { data: equipment } = await supabase
     .from("equipment")
     .select(
-      "id, name, serial_number, price_per_day, deprecated_value, stock, image_url, archived, category_id, equipment_categories(name)",
+      "id, name, description, serial_number, price_per_day, deprecated_value, stock, image_url, archived, category_id, equipment_categories(name), created_at, updated_at",
     )
     .order("created_at", { ascending: false });
 
@@ -60,8 +42,8 @@ export default async function EquipmentPage() {
       }
     >
       <EquipmentPageClient
-        categories={(categories as DbCategory[] | null) ?? []}
-        equipment={(equipment as DbEquipment[] | null) ?? []}
+        categories={(categories as AdminCategory[] | null) ?? []}
+        equipment={(equipment as AdminEquipment[] | null) ?? []}
       />
     </Suspense>
   );

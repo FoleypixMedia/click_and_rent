@@ -1,24 +1,24 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { updateEquipment, type EquipmentState } from "@/app/admin/equipment/action";
 import Image from "next/image";
+import { useActionState, useId, useState } from "react";
+import { updateEquipment, type EquipmentState } from "@/app/admin/equipment/action";
+import { Modal } from "@/components/admin/modal";
+import {
+  Field,
+  inputClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  textareaClass,
+} from "@/components/admin/form-field";
+import type { AdminEquipment } from "@/app/admin/equipment/types";
 
 export function EditEquipmentModal({
   equipment,
   categories,
   onClose,
 }: {
-  equipment: {
-    id: string;
-    name: string;
-    serial_number: string;
-    price_per_day: number;
-    deprecated_value: number;
-    stock: number;
-    image_url: string | null;
-    category_id: string;
-  };
+  equipment: AdminEquipment;
   categories: Array<{ id: string; name: string }>;
   onClose: () => void;
 }) {
@@ -26,236 +26,261 @@ export function EditEquipmentModal({
     EquipmentState | null,
     FormData
   >(updateEquipment, null);
-  const [imagePreview, setImagePreview] = useState<string | null>(
-    equipment.image_url ?? null,
-  );
+  const [filePreview, setFilePreview] = useState<string | null>(null);
+  const [urlValue, setUrlValue] = useState(equipment.image_url ?? "");
+  const formId = useId();
 
   const handleImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file) {
-      setImagePreview(URL.createObjectURL(file));
-    }
+    setFilePreview(file ? URL.createObjectURL(file) : null);
   };
 
+  const existingImageStillSet = urlValue === (equipment.image_url ?? "");
+  const previewSrc =
+    filePreview ??
+    (equipment.image_url && existingImageStillSet ? equipment.image_url : null);
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="edit-equipment-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-lg m-4 rounded-xl border border-border bg-card p-6 shadow-xl">
-        <div className="flex items-center justify-between mb-4">
-          <h2 id="edit-equipment-modal-title" className="text-lg font-semibold text-foreground">
-            Edit Equipment
-          </h2>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-2 text-muted-foreground hover:bg-muted transition-colors"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="w-5 h-5"
-            >
-              <path d="M18 6 6 12M6 6l12 6" />
-            </svg>
+    <Modal
+      eyebrow="Equipment record"
+      title="Edit Equipment"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose} className={secondaryButtonClass}>
+            Cancel
           </button>
+          <button
+            type="submit"
+            form={formId}
+            disabled={isPending}
+            className={primaryButtonClass}
+          >
+            {isPending ? "Saving…" : "Save Changes"}
+          </button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        action={formAction}
+        className="space-y-6"
+      >
+        <input type="hidden" name="id" value={equipment.id} />
+
+        {state?.error ? (
+          <p
+            role="alert"
+            className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+          >
+            {state.error}
+          </p>
+        ) : null}
+        {state?.data ? (
+          <p
+            role="status"
+            className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent"
+          >
+            Equipment “{state.data.name}” updated.
+          </p>
+        ) : null}
+
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <Field
+            id="edit-equipment-name"
+            label="Equipment name"
+            error={state?.fieldErrors?.name}
+          >
+            <input
+              id="edit-equipment-name"
+              name="name"
+              defaultValue={equipment.name}
+              required
+              maxLength={100}
+              className={inputClass}
+            />
+          </Field>
+
+          <Field
+            id="edit-equipment-category"
+            label="Equipment category"
+            error={state?.fieldErrors?.categoryId}
+          >
+            <select
+              id="edit-equipment-category"
+              name="categoryId"
+              defaultValue={equipment.category_id}
+              required
+              className={inputClass}
+            >
+              <option value="">Choose a category</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </Field>
         </div>
 
-        <form
-          action={formAction}
-          className="space-y-5"
+        <Field
+          id="edit-equipment-description"
+          label="Description"
+          error={state?.fieldErrors?.description}
         >
-          <input type="hidden" name="id" value={equipment.id} />
+          <textarea
+            id="edit-equipment-description"
+            name="description"
+            rows={4}
+            maxLength={1000}
+            defaultValue={equipment.description ?? ""}
+            className={textareaClass}
+          />
+        </Field>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="edit-equipment-name" className="text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
-                Equipment name
-              </label>
-              <input
-                id="edit-equipment-name"
-                name="name"
-                defaultValue={equipment.name}
-                required
-                maxLength={100}
-                className="h-10 w-full rounded-lg border border-border bg-input px-3 text-sm text-foreground focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:outline-none"
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <div className="flex h-24 w-28 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-dashed border-border bg-input">
+            {previewSrc ? (
+              <Image
+                src={previewSrc}
+                alt="Equipment preview"
+                width={112}
+                height={96}
+                unoptimized
+                className="h-full w-full object-cover"
               />
-              {state?.fieldErrors?.name && (
-                <p className="text-xs text-destructive">{state.fieldErrors.name}</p>
-              )}
-            </div>
+            ) : (
+              <span className="px-2 text-center text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                Equipment preview
+              </span>
+            )}
+          </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="edit-equipment-category" className="text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
-                Category
-              </label>
-              <select
-                id="edit-equipment-category"
-                name="categoryId"
-                defaultValue={equipment.category_id}
-                required
-                className="h-10 w-full rounded-lg border border-border bg-input px-3 text-sm text-foreground focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:outline-none"
-              >
-                <option value="">Choose a category</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-              {state?.fieldErrors?.categoryId && (
-                <p className="text-xs text-destructive">{state.fieldErrors.categoryId}</p>
-              )}
-            </div>
+          <div className="flex flex-1 flex-col gap-3">
+            <Field
+              id="edit-equipment-image-url"
+              label="Image URL or upload below"
+              error={state?.fieldErrors?.imageUrl}
+            >
+              <input
+                id="edit-equipment-image-url"
+                name="imageUrl"
+                type="url"
+                placeholder="https://…"
+                value={urlValue}
+                onChange={(event) => setUrlValue(event.target.value)}
+                className={inputClass}
+              />
+            </Field>
+            <input
+              id="edit-equipment-image"
+              name="image"
+              type="file"
+              accept="image/*"
+              onChange={handleImageChange}
+              aria-label="Upload equipment image"
+              className="block w-full text-sm text-foreground file:mr-4 file:rounded-lg file:border-0 file:bg-primary file:px-4 file:py-2 file:text-sm file:font-semibold file:text-primary-foreground hover:file:bg-primary/90"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              {equipment.image_url
+                ? "Leave the URL unchanged to keep the current image, or clear it to remove it. A selected file wins."
+                : "Paste a public image URL, or choose a file. A selected file wins."}
+            </p>
+          </div>
+        </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="edit-equipment-serial" className="text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
-                Serial number
-              </label>
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+          <Field
+            id="edit-equipment-stock"
+            label="Initial total stock"
+            error={state?.fieldErrors?.stock}
+          >
+            <input
+              id="edit-equipment-stock"
+              name="stock"
+              type="number"
+              min="0"
+              defaultValue={String(equipment.stock)}
+              required
+              className={inputClass}
+            />
+          </Field>
+        </div>
+
+        <details className="rounded-xl border border-border bg-background/40">
+          <summary className="cursor-pointer px-4 py-3 text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase select-none">
+            Record details
+          </summary>
+          <div className="border-t border-border px-4 py-4">
+            <Field
+              id="edit-equipment-serial"
+              label="Serial number"
+              error={state?.fieldErrors?.serialNumber}
+            >
               <input
                 id="edit-equipment-serial"
                 name="serialNumber"
                 defaultValue={equipment.serial_number}
                 required
                 maxLength={100}
-                className="h-10 w-full rounded-lg border border-border bg-input px-3 text-sm text-foreground font-mono focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:outline-none"
+                className={`${inputClass} font-mono`}
               />
-              {state?.fieldErrors?.serialNumber && (
-                <p className="text-xs text-destructive">{state.fieldErrors.serialNumber}</p>
-              )}
-            </div>
+            </Field>
+          </div>
+        </details>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="edit-equipment-price" className="text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
-                Price per day
-              </label>
-              <div className="flex items-end gap-1">
-                <span className="text-muted-foreground text-xs">₱</span>
-                <input
-                  id="edit-equipment-price"
-                  name="pricePerDay"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  defaultValue={String(equipment.price_per_day)}
-                  required
-                  className="h-10 w-full rounded-lg border border-border bg-input px-3 text-sm text-foreground focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:outline-none"
-                />
-              </div>
-              {state?.fieldErrors?.pricePerDay && (
-                <p className="text-xs text-destructive">{state.fieldErrors.pricePerDay}</p>
-              )}
-            </div>
+        <section className="rounded-xl border border-border bg-background/40">
+          <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+            <h3 className="text-[11px] font-semibold tracking-[0.18em] text-foreground uppercase">
+              Pricing, value &amp; depreciation
+            </h3>
+            <span className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+              Manual entry
+            </span>
+          </header>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="edit-equipment-deprecated" className="text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
-                Deprecated value
-              </label>
-              <div className="flex items-end gap-1">
-                <span className="text-muted-foreground text-xs">₱</span>
-                <input
-                  id="edit-equipment-deprecated"
-                  name="deprecatedValue"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  defaultValue={String(equipment.deprecated_value)}
-                  required
-                  className="h-10 w-full rounded-lg border border-border bg-input px-3 text-sm text-foreground focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:outline-none"
-                />
-              </div>
-              {state?.fieldErrors?.deprecatedValue && (
-                <p className="text-xs text-destructive">{state.fieldErrors.deprecatedValue}</p>
-              )}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="edit-equipment-stock" className="text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
-                Stock
-              </label>
+          <div className="grid grid-cols-1 gap-5 px-4 py-4 sm:grid-cols-2">
+            <Field
+              id="edit-equipment-price"
+              label="Rental price / day (₱)"
+              error={state?.fieldErrors?.pricePerDay}
+            >
               <input
-                id="edit-equipment-stock"
-                name="stock"
+                id="edit-equipment-price"
+                name="pricePerDay"
                 type="number"
                 min="0"
-                defaultValue={String(equipment.stock)}
+                step="0.01"
+                defaultValue={String(equipment.price_per_day)}
                 required
-                className="h-10 w-full rounded-lg border border-border bg-input px-3 text-sm text-foreground focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:outline-none"
+                className={inputClass}
               />
-              {state?.fieldErrors?.stock && (
-                <p className="text-xs text-destructive">{state.fieldErrors.stock}</p>
-              )}
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="edit-equipment-image" className="text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
-                Image
-              </label>
-              <div className="flex flex-col items-center gap-2">
-                <input
-                  id="edit-equipment-image"
-                  name="image"
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageChange}
-                  className="block w-full text-sm text-foreground file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
-                />
-                {imagePreview && (
-                  <Image
-                    src={imagePreview}
-                    alt="Preview"
-                    width={80}
-                    height={60}
-                    className="h-24 w-32 rounded object-cover border border-border"
-                  />
-                )}
-                {equipment.image_url && !imagePreview && (
-                  <p className="text-[10px] text-muted-foreground">Current image set</p>
-                )}
-              </div>
-            </div>
+            <Field
+              id="edit-equipment-deprecated"
+              label="Deprecated value (₱)"
+              error={state?.fieldErrors?.deprecatedValue}
+            >
+              <input
+                id="edit-equipment-deprecated"
+                name="deprecatedValue"
+                type="number"
+                min="0"
+                step="0.01"
+                defaultValue={String(equipment.deprecated_value)}
+                required
+                className={inputClass}
+              />
+            </Field>
           </div>
 
-          <div className="mt-8 flex items-center justify-between gap-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex h-10 items-center justify-center rounded-lg border border-border bg-background px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isPending}
-              className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {isPending ? "Saving…" : "Save Changes"}
-            </button>
-          </div>
-
-          {state?.error && (
-            <p role="alert" className="mt-3 text-xs text-destructive">
-              {state.error}
-            </p>
-          )}
-          {state?.data && (
-            <p role="status" className="mt-3 text-xs text-accent">
-              Equipment “{state.data.name}” updated.
-            </p>
-          )}
-        </form>
-      </div>
-    </div>
+          <p className="px-4 pb-4 text-[11px] text-muted-foreground">
+            Automated depreciation — original SRP, release year and category
+            rates — is planned for a future sprint.
+          </p>
+        </section>
+      </form>
+    </Modal>
   );
 }
