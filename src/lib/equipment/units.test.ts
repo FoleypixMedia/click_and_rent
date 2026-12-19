@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  MARKABLE_UNIT_STATUSES,
+  UNAVAILABLE_UNIT_STATUSES,
   UNIT_STATUSES,
   UNIT_STATUS_LABELS,
   describeUnitChange,
   isUnitStatus,
   summarizeUnits,
+  unavailableUnitCounts,
   unitStatusBadgeClass,
 } from "@/lib/equipment/units";
 
@@ -65,5 +68,44 @@ describe("equipment unit helpers", () => {
     for (const status of UNIT_STATUSES) {
       expect(unitStatusBadgeClass(status)).toContain("border");
     }
+  });
+
+  it("orders unavailable statuses and limits quick marks to repair states", () => {
+    expect(UNAVAILABLE_UNIT_STATUSES).toEqual([
+      "rented",
+      "maintenance",
+      "damaged",
+      "retired",
+    ]);
+    expect(MARKABLE_UNIT_STATUSES).toEqual([
+      "maintenance",
+      "damaged",
+      "retired",
+    ]);
+  });
+
+  it("returns only non-zero unavailable counts in display order", () => {
+    const summary = summarizeUnits([
+      { status: "available" },
+      { status: "available" },
+      { status: "rented" },
+      { status: "maintenance" },
+      { status: "damaged" },
+      { status: "retired" },
+    ]);
+
+    expect(unavailableUnitCounts(summary)).toEqual([
+      { status: "rented", count: 1 },
+      { status: "maintenance", count: 1 },
+      { status: "damaged", count: 1 },
+      { status: "retired", count: 1 },
+    ]);
+  });
+
+  it("returns an empty unavailable breakdown when all units are available", () => {
+    expect(
+      unavailableUnitCounts(summarizeUnits([{ status: "available" }])),
+    ).toEqual([]);
+    expect(unavailableUnitCounts(summarizeUnits([]))).toEqual([]);
   });
 });

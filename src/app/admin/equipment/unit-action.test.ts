@@ -401,6 +401,78 @@ describe("equipment unit server actions", () => {
       });
     });
 
+    it("prefers a quick-mark status over the dropdown status", async () => {
+      mockAdminService();
+      mockRpc.mockResolvedValue({
+        data: { ...RPC_UNIT, status: "maintenance" },
+        error: null,
+      });
+
+      const fd = new FormData();
+      fd.set("unitId", UNIT_ID);
+      fd.set("status", "available");
+      fd.set("quickStatus", "maintenance");
+      fd.set("note", "  Sensor cleaning  ");
+
+      const result = await changeEquipmentUnitStatus(null, fd);
+
+      expect(mockRpc).toHaveBeenCalledWith("change_equipment_unit_status", {
+        p_unit_id: UNIT_ID,
+        p_status: "maintenance",
+        p_note: "Sensor cleaning",
+        p_actor_id: ADMIN_ID,
+        p_actor_name: "Ada Admin",
+      });
+      expect(mockRevalidatePath).toHaveBeenCalledWith("/admin/equipment");
+      expect(result).toEqual({
+        error: null,
+        data: {
+          id: UNIT_ID,
+          equipmentId: EQUIPMENT_ID,
+          serialNumber: "SN-9",
+          status: "maintenance",
+        },
+      });
+    });
+
+    it("falls back to the dropdown status when quickStatus is blank", async () => {
+      mockAdminService();
+      mockRpc.mockResolvedValue({
+        data: { ...RPC_UNIT, status: "damaged" },
+        error: null,
+      });
+
+      const fd = new FormData();
+      fd.set("unitId", UNIT_ID);
+      fd.set("status", "damaged");
+      fd.set("quickStatus", "   ");
+
+      const result = await changeEquipmentUnitStatus(null, fd);
+
+      expect(mockRpc).toHaveBeenCalledWith(
+        "change_equipment_unit_status",
+        expect.objectContaining({ p_status: "damaged" }),
+      );
+      expect(result.error).toBeNull();
+    });
+
+    it("rejects an invalid quick-mark status", async () => {
+      const fd = new FormData();
+      fd.set("unitId", UNIT_ID);
+      fd.set("status", "available");
+      fd.set("quickStatus", "lost");
+
+      const result = await changeEquipmentUnitStatus(null, fd);
+
+      expectFieldError(
+        result,
+        "status",
+        "Choose a valid status.",
+        VALIDATION_ERROR,
+      );
+      expect(mockRpc).not.toHaveBeenCalled();
+    });
+
     it("sends null when the note is blank", async () => {
       mockAdminService();
       mockRpc.mockResolvedValue({
