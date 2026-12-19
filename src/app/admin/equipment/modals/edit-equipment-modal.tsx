@@ -189,45 +189,19 @@ export function EditEquipmentModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-          <Field
-            id="edit-equipment-stock"
-            label="Initial total stock"
-            error={state?.fieldErrors?.stock}
-          >
-            <input
-              id="edit-equipment-stock"
-              name="stock"
-              type="number"
-              min="0"
-              defaultValue={String(equipment.stock)}
-              required
-              className={inputClass}
-            />
-          </Field>
+        <div className="rounded-xl border border-border bg-background/40 px-4 py-3">
+          <p className="text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
+            Stock
+          </p>
+          <p className="mt-1.5 text-sm text-foreground">
+            {equipment.stock}{" "}
+            {equipment.stock === 1 ? "unit available" : "units available"}
+          </p>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Stock is derived from units — register units or change their
+            statuses from View.
+          </p>
         </div>
-
-        <details className="rounded-xl border border-border bg-background/40">
-          <summary className="cursor-pointer px-4 py-3 text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase select-none">
-            Record details
-          </summary>
-          <div className="border-t border-border px-4 py-4">
-            <Field
-              id="edit-equipment-serial"
-              label="Serial number"
-              error={state?.fieldErrors?.serialNumber}
-            >
-              <input
-                id="edit-equipment-serial"
-                name="serialNumber"
-                defaultValue={equipment.serial_number}
-                required
-                maxLength={100}
-                className={`${inputClass} font-mono`}
-              />
-            </Field>
-          </div>
-        </details>
 
         <section className="rounded-xl border border-border bg-background/40">
           <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
@@ -276,8 +250,8 @@ export function EditEquipmentModal({
           </div>
 
           <p className="px-4 pb-4 text-[11px] text-muted-foreground">
-            Automated depreciation — original SRP, release year and category
-            rates — is planned for a future sprint.
+            Per-serial automated depreciation — original SRP, release year and
+            category rates — is planned for a future sprint.
           </p>
         </section>
       </form>

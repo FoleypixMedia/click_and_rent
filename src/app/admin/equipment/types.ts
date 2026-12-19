@@ -1,3 +1,5 @@
+import type { UnitStatus } from "@/lib/equipment/units";
+
 /**
  * Shared admin equipment types.
  *
@@ -14,9 +16,9 @@ export type AdminEquipment = {
   id: string;
   name: string;
   description: string | null;
-  serial_number: string;
   price_per_day: number;
   deprecated_value: number;
+  /** Derived: number of units whose status is `available`. */
   stock: number;
   image_url: string | null;
   archived: boolean;
@@ -24,4 +26,30 @@ export type AdminEquipment = {
   equipment_categories: { name: string } | null;
   created_at: string;
   updated_at: string;
+};
+
+export type AdminEquipmentUnit = {
+  id: string;
+  equipment_id: string;
+  serial_number: string;
+  status: UnitStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminUnitEvent = {
+  id: string;
+  unit_id: string;
+  from_status: UnitStatus | null;
+  to_status: UnitStatus;
+  note: string | null;
+  actor_id: string | null;
+  actor_name: string;
+  created_at: string;
+  /** Joined unit + equipment for the cross-equipment lifecycle feed. */
+  equipment_units: {
+    serial_number: string;
+    equipment_id: string;
+    equipment: { name: string } | null;
+  } | null;
 };
