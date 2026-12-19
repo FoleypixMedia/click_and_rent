@@ -4,7 +4,8 @@ import Image from "next/image";
 import { useState } from "react";
 import { archiveEquipment, restoreEquipment } from "@/app/admin/equipment/action";
 import { formatCurrency } from "@/lib/equipment/format";
-import type { AdminEquipment } from "../types";
+import { summarizeUnits } from "@/lib/equipment/units";
+import type { AdminEquipment, AdminEquipmentUnit } from "../types";
 
 type ArchiveToggleResult = {
   id: string;
@@ -16,14 +17,23 @@ type ArchiveToggleResult = {
 
 export function EquipmentTab({
   items,
+  units,
   onView,
   onEdit,
 }: {
   items: AdminEquipment[];
+  units: AdminEquipmentUnit[];
   onView: (item: AdminEquipment) => void;
   onEdit: (item: AdminEquipment) => void;
 }) {
   const [archiveResults, setArchiveResults] = useState<Record<string, ArchiveToggleResult>>({});
+
+  const unitsByEquipment = new Map<string, AdminEquipmentUnit[]>();
+  for (const unit of units) {
+    const list = unitsByEquipment.get(unit.equipment_id);
+    if (list) list.push(unit);
+    else unitsByEquipment.set(unit.equipment_id, [unit]);
+  }
 
   const handleArchive = async (item: AdminEquipment) => {
     setArchiveResults((prev) => ({
@@ -95,6 +105,7 @@ export function EquipmentTab({
             <tbody>
               {activeItems.map((item) => {
                 const result = archiveResults[item.id];
+                const summary = summarizeUnits(unitsByEquipment.get(item.id) ?? []);
                 return (
                   <tr
                     key={item.id}
@@ -115,9 +126,6 @@ export function EquipmentTab({
                     </td>
                     <td className="px-6 py-4">
                       <p className="font-semibold">{item.name}</p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {item.serial_number}
-                      </p>
                     </td>
                     <td className="px-6 py-4">
                       <p className="font-medium">
@@ -126,12 +134,12 @@ export function EquipmentTab({
                     </td>
                     <td className="px-6 py-4 text-right">
                       <span className="font-semibold text-foreground">
-                        {item.stock}
+                        {summary.total}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-right">
                       <span className="font-semibold text-foreground">
-                        {item.stock}
+                        {summary.available}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-right">
@@ -212,6 +220,7 @@ export function EquipmentTab({
               <tbody>
                 {archivedItems.map((item) => {
                   const result = archiveResults[item.id];
+                  const summary = summarizeUnits(unitsByEquipment.get(item.id) ?? []);
                   return (
                     <tr
                       key={item.id}
@@ -234,9 +243,6 @@ export function EquipmentTab({
                         <p className="font-medium text-muted-foreground line-through">
                           {item.name}
                         </p>
-                        <p className="mt-0.5 text-xs text-muted-foreground opacity-50 line-through">
-                          {item.serial_number}
-                        </p>
                       </td>
                       <td className="px-6 py-4">
                         <p className="text-muted-foreground line-through">
@@ -245,7 +251,7 @@ export function EquipmentTab({
                       </td>
                       <td className="px-6 py-4 text-right">
                         <span className="text-muted-foreground line-through font-semibold">
-                          {item.stock}
+                          {summary.total}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right">

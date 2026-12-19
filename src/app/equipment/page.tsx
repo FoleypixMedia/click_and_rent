@@ -32,7 +32,7 @@ async function fetchCatalog() {
   const { data: equipment } = await supabase
     .from("equipment")
     .select(
-      "id, name, serial_number, price_per_day, stock, image_url, category_id, equipment_categories(name)",
+      "id, name, price_per_day, stock, image_url, category_id, equipment_categories(name)",
     )
     .eq("archived", false)
     .order("name");
@@ -41,7 +41,6 @@ async function fetchCatalog() {
     (equipment as Array<{
       id: string;
       name: string;
-      serial_number: string;
       price_per_day: number;
       stock: number;
       image_url: string | null;

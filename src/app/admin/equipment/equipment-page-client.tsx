@@ -9,7 +9,12 @@ import { ViewEquipmentModal } from "./modals/view-equipment-modal";
 import { EditEquipmentModal } from "./modals/edit-equipment-modal";
 import { AddCategoryModal } from "./modals/add-category-modal";
 import { EditCategoryModal } from "./modals/edit-category-modal";
-import type { AdminCategory, AdminEquipment } from "./types";
+import type {
+  AdminCategory,
+  AdminEquipment,
+  AdminEquipmentUnit,
+  AdminUnitEvent,
+} from "./types";
 
 type Tab = "inventory" | "categories" | "stock-history";
 
@@ -22,20 +27,39 @@ const TABS: { key: Tab; label: string }[] = [
 export function EquipmentPageClient({
   categories,
   equipment,
+  units,
+  unitEvents,
 }: {
   categories: AdminCategory[];
   equipment: AdminEquipment[];
+  units: AdminEquipmentUnit[];
+  unitEvents: AdminUnitEvent[];
 }) {
   const [activeTab, setActiveTab] = useState<Tab>("inventory");
   const [addEquipmentOpen, setAddEquipmentOpen] = useState(false);
-  const [viewEquipmentOpen, setViewEquipmentOpen] = useState(false);
-  const [editEquipmentOpen, setEditEquipmentOpen] = useState(false);
+  const [viewEquipmentId, setViewEquipmentId] = useState<string | null>(null);
+  const [editEquipmentId, setEditEquipmentId] = useState<string | null>(null);
   const [addCategoryOpen, setAddCategoryOpen] = useState(false);
-  const [editCategoryOpen, setEditCategoryOpen] = useState(false);
-  const [selectedEquipment, setSelectedEquipment] = useState<AdminEquipment | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState<AdminCategory | null>(null);
+  const [editCategoryId, setEditCategoryId] = useState<string | null>(null);
 
   const activeCategories = categories.filter((c) => !c.archived);
+
+  // Derive open records from the latest server props so a unit action's
+  // revalidation refreshes the view modal in place.
+  const viewEquipment =
+    equipment.find((item) => item.id === viewEquipmentId) ?? null;
+  const editEquipment =
+    equipment.find((item) => item.id === editEquipmentId) ?? null;
+  const editCategory =
+    categories.find((cat) => cat.id === editCategoryId) ?? null;
+
+  const viewUnits = viewEquipment
+    ? units.filter((unit) => unit.equipment_id === viewEquipment.id)
+    : [];
+  const viewUnitIds = new Set(viewUnits.map((unit) => unit.id));
+  const viewEvents = viewEquipment
+    ? unitEvents.filter((event) => viewUnitIds.has(event.unit_id))
+    : [];
 
   return (
     <div className="mx-auto w-full max-w-[1400px] px-6 py-8 xl:px-8">
@@ -92,28 +116,20 @@ export function EquipmentPageClient({
       {activeTab === "inventory" && (
         <EquipmentTab
           items={equipment}
-          onView={(item) => {
-            setSelectedEquipment(item);
-            setViewEquipmentOpen(true);
-          }}
-          onEdit={(item) => {
-            setSelectedEquipment(item);
-            setEditEquipmentOpen(true);
-          }}
+          units={units}
+          onView={(item) => setViewEquipmentId(item.id)}
+          onEdit={(item) => setEditEquipmentId(item.id)}
         />
       )}
 
       {activeTab === "categories" && (
         <CategoriesTab
           items={categories}
-          onEdit={(cat) => {
-            setSelectedCategory(cat);
-            setEditCategoryOpen(true);
-          }}
+          onEdit={(cat) => setEditCategoryId(cat.id)}
         />
       )}
 
-      {activeTab === "stock-history" && <StockHistoryTab />}
+      {activeTab === "stock-history" && <StockHistoryTab events={unitEvents} />}
 
       {/* Modals */}
       {addEquipmentOpen && (
@@ -122,39 +138,32 @@ export function EquipmentPageClient({
           onClose={() => setAddEquipmentOpen(false)}
         />
       )}
-      {viewEquipmentOpen && selectedEquipment && (
+      {viewEquipment && (
         <ViewEquipmentModal
-          equipment={selectedEquipment}
-          onClose={() => {
-            setViewEquipmentOpen(false);
-            setSelectedEquipment(null);
-          }}
+          equipment={viewEquipment}
+          units={viewUnits}
+          events={viewEvents}
+          onClose={() => setViewEquipmentId(null)}
           onEdit={() => {
-            setViewEquipmentOpen(false);
-            setEditEquipmentOpen(true);
+            setEditEquipmentId(viewEquipment.id);
+            setViewEquipmentId(null);
           }}
         />
       )}
-      {editEquipmentOpen && selectedEquipment && (
+      {editEquipment && (
         <EditEquipmentModal
-          equipment={selectedEquipment}
+          equipment={editEquipment}
           categories={activeCategories}
-          onClose={() => {
-            setEditEquipmentOpen(false);
-            setSelectedEquipment(null);
-          }}
+          onClose={() => setEditEquipmentId(null)}
         />
       )}
       {addCategoryOpen && (
         <AddCategoryModal onClose={() => setAddCategoryOpen(false)} />
       )}
-      {editCategoryOpen && selectedCategory && (
+      {editCategory && (
         <EditCategoryModal
-          category={selectedCategory}
-          onClose={() => {
-            setEditCategoryOpen(false);
-            setSelectedCategory(null);
-          }}
+          category={editCategory}
+          onClose={() => setEditCategoryId(null)}
         />
       )}
     </div>

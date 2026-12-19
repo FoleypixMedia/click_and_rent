@@ -91,10 +91,8 @@ function toEquipmentFormData(overrides: Record<string, string> = {}): FormData {
   const fd = new FormData();
   fd.set("name", "Test Camera");
   fd.set("categoryId", CATEGORY_ID);
-  fd.set("serialNumber", "SN-12345");
   fd.set("pricePerDay", "1500");
   fd.set("deprecatedValue", "500");
-  fd.set("stock", "3");
   for (const [key, value] of Object.entries(overrides)) {
     fd.set(key, value);
   }
@@ -218,7 +216,7 @@ describe("equipment server actions", () => {
       mockSelect.mockReturnValue({ maybeSingle: mockMaybeSingle });
       mockMaybeSingle.mockResolvedValue({
         data: null,
-        error: { message: 'duplicate key violates unique constraint "equipment_serial_number_key"' },
+        error: { message: 'duplicate key violates unique constraint "equipment_categories_name_key"' },
       });
 
       const result = await createCategory(null, toCategoryFormData("Cameras"));
@@ -313,46 +311,27 @@ describe("equipment server actions", () => {
 
   describe("createEquipment", () => {
     it("rejects validation errors", async () => {
-      const result = await createEquipment(null, toEquipmentFormData({
-        name: "",
-        serialNumber: "",
-        pricePerDay: "-100",
-      }));
+      const result = await createEquipment(
+        null,
+        toEquipmentFormData({
+          name: "",
+          pricePerDay: "-100",
+        }),
+      );
 
       expect(result.data).toBeNull();
       expect(result.error).toContain("fix the fields");
       const fe = (result as EquipmentState).fieldErrors;
       expect(fe?.name).toBe("Name is required.");
-      expect(fe?.serialNumber).toBe("Serial number is required.");
       expect(fe?.pricePerDay).toBe("Price per day must be 0 or greater.");
     });
 
-    it("rejects a duplicate serial number", async () => {
-      mockAdminClient();
-      mockFrom.mockReturnValue({ insert: mockInsert });
-      mockInsert.mockReturnValue({ select: mockSelect });
-      mockSelect.mockReturnValue({ maybeSingle: mockMaybeSingle });
-      mockMaybeSingle.mockResolvedValue({
-        data: null,
-        error: { message: 'duplicate key violates unique constraint "equipment_serial_number_key"' },
-      });
-
-      const result = await createEquipment(null, toEquipmentFormData());
-
-      expect(result.data).toBeNull();
-      expect(result.error).toBe("That serial number is already in use.");
-      expect((result as EquipmentState).fieldErrors).toEqual({
-        serialNumber: "That serial number is already in use.",
-      });
-    });
-
-    it("creates equipment without an image", async () => {
+    it("creates equipment without an image and starts with zero stock", async () => {
       mockAdminClient();
       mockEquipmentChain({
         data: {
           id: EQUIPMENT_ID,
           name: "Test Camera",
-          serial_number: "SN-12345",
           category_id: CATEGORY_ID,
         },
         error: null,
@@ -365,10 +344,9 @@ describe("equipment server actions", () => {
         category_id: CATEGORY_ID,
         name: "Test Camera",
         description: null,
-        serial_number: "SN-12345",
         price_per_day: 1500,
         deprecated_value: 500,
-        stock: 3,
+        stock: 0,
         image_url: null,
       });
       expect(mockRevalidatePath).toHaveBeenCalledWith("/admin/equipment");
@@ -377,10 +355,34 @@ describe("equipment server actions", () => {
         data: {
           id: EQUIPMENT_ID,
           name: "Test Camera",
-          serialNumber: "SN-12345",
           categoryId: CATEGORY_ID,
         },
       });
+    });
+
+    it("ignores submitted serial and stock inputs on create", async () => {
+      mockAdminClient();
+      mockEquipmentChain({
+        data: {
+          id: EQUIPMENT_ID,
+          name: "Test Camera",
+          category_id: CATEGORY_ID,
+        },
+        error: null,
+      });
+
+      const result = await createEquipment(
+        null,
+        toEquipmentFormData({
+          serialNumber: "SN-12345",
+          stock: "7",
+        }),
+      );
+
+      expect(result.error).toBeNull();
+      const payload = mockInsert.mock.calls[0][0] as Record<string, unknown>;
+      expect(payload).not.toHaveProperty("serial_number");
+      expect(payload.stock).toBe(0);
     });
 
     it("rejects a description over 1000 characters", async () => {
@@ -413,7 +415,6 @@ describe("equipment server actions", () => {
         data: {
           id: EQUIPMENT_ID,
           name: "Test Camera",
-          serial_number: "SN-12345",
           category_id: CATEGORY_ID,
         },
         error: null,
@@ -450,7 +451,6 @@ describe("equipment server actions", () => {
         data: {
           id: EQUIPMENT_ID,
           name: "Test Camera",
-          serial_number: "SN-12345",
           category_id: CATEGORY_ID,
         },
         error: null,
@@ -481,10 +481,8 @@ describe("equipment server actions", () => {
       fd.set("id", EQUIPMENT_ID);
       fd.set("name", "");
       fd.set("categoryId", CATEGORY_ID);
-      fd.set("serialNumber", "SN-12345");
       fd.set("pricePerDay", "1500");
       fd.set("deprecatedValue", "500");
-      fd.set("stock", "3");
 
       const result = await updateEquipment(null, fd);
 
@@ -504,7 +502,6 @@ describe("equipment server actions", () => {
         data: {
           id: EQUIPMENT_ID,
           name: "Updated Camera",
-          serial_number: "SN-12345",
           category_id: CATEGORY_ID,
         },
         error: null,
@@ -514,10 +511,8 @@ describe("equipment server actions", () => {
       fd.set("id", EQUIPMENT_ID);
       fd.set("name", "Updated Camera");
       fd.set("categoryId", CATEGORY_ID);
-      fd.set("serialNumber", "SN-12345");
       fd.set("pricePerDay", "2000");
       fd.set("deprecatedValue", "600");
-      fd.set("stock", "5");
 
       const result = await updateEquipment(null, fd);
 
@@ -526,13 +521,50 @@ describe("equipment server actions", () => {
         category_id: CATEGORY_ID,
         name: "Updated Camera",
         description: null,
-        serial_number: "SN-12345",
         price_per_day: 2000,
         deprecated_value: 600,
-        stock: 5,
       });
       expect(mockEq).toHaveBeenCalledWith("id", EQUIPMENT_ID);
       expect(mockRevalidatePath).toHaveBeenCalledWith("/admin/equipment");
+      expect(result).toEqual({
+        error: null,
+        data: {
+          id: EQUIPMENT_ID,
+          name: "Updated Camera",
+          categoryId: CATEGORY_ID,
+        },
+      });
+    });
+
+    it("ignores submitted stock and serial fields on update", async () => {
+      mockAdminClient();
+      mockFrom.mockReturnValue({ update: mockUpdate });
+      mockUpdate.mockReturnValue({ eq: mockEq });
+      mockEq.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValue({
+        data: {
+          id: EQUIPMENT_ID,
+          name: "Updated Camera",
+          category_id: CATEGORY_ID,
+        },
+        error: null,
+      });
+
+      const fd = new FormData();
+      fd.set("id", EQUIPMENT_ID);
+      fd.set("name", "Updated Camera");
+      fd.set("categoryId", CATEGORY_ID);
+      fd.set("pricePerDay", "2000");
+      fd.set("deprecatedValue", "600");
+      fd.set("stock", "99");
+      fd.set("serialNumber", "SN-12345");
+
+      const result = await updateEquipment(null, fd);
+
+      const payload = mockUpdate.mock.calls[0][0] as Record<string, unknown>;
+      expect(payload).not.toHaveProperty("stock");
+      expect(payload).not.toHaveProperty("serial_number");
       expect(result.error).toBeNull();
     });
 
@@ -546,7 +578,6 @@ describe("equipment server actions", () => {
         data: {
           id: EQUIPMENT_ID,
           name: "Updated Camera",
-          serial_number: "SN-12345",
           category_id: CATEGORY_ID,
         },
         error: null,
@@ -556,10 +587,8 @@ describe("equipment server actions", () => {
       fd.set("id", EQUIPMENT_ID);
       fd.set("name", "Updated Camera");
       fd.set("categoryId", CATEGORY_ID);
-      fd.set("serialNumber", "SN-12345");
       fd.set("pricePerDay", "2000");
       fd.set("deprecatedValue", "600");
-      fd.set("stock", "5");
       fd.set("description", "Updated copy");
       fd.set("imageUrl", "");
 
@@ -579,10 +608,8 @@ describe("equipment server actions", () => {
       fd.set("id", EQUIPMENT_ID);
       fd.set("name", "Updated Camera");
       fd.set("categoryId", CATEGORY_ID);
-      fd.set("serialNumber", "SN-12345");
       fd.set("pricePerDay", "2000");
       fd.set("deprecatedValue", "600");
-      fd.set("stock", "5");
       fd.set("imageUrl", "javascript:alert(1)");
 
       const result = await updateEquipment(null, fd);

@@ -172,46 +172,6 @@ export function AddEquipmentModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-          <Field
-            id="add-equipment-stock"
-            label="Initial total stock"
-            error={state?.fieldErrors?.stock}
-          >
-            <input
-              id="add-equipment-stock"
-              name="stock"
-              type="number"
-              min="0"
-              defaultValue="0"
-              required
-              className={inputClass}
-            />
-          </Field>
-        </div>
-
-        <details className="rounded-xl border border-border bg-background/40">
-          <summary className="cursor-pointer px-4 py-3 text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase select-none">
-            Record details
-          </summary>
-          <div className="border-t border-border px-4 py-4">
-            <Field
-              id="add-equipment-serial"
-              label="Serial number"
-              error={state?.fieldErrors?.serialNumber}
-            >
-              <input
-                id="add-equipment-serial"
-                name="serialNumber"
-                defaultValue=""
-                required
-                maxLength={100}
-                className={`${inputClass} font-mono`}
-              />
-            </Field>
-          </div>
-        </details>
-
         <section className="rounded-xl border border-border bg-background/40">
           <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
             <h3 className="text-[11px] font-semibold tracking-[0.18em] text-foreground uppercase">
@@ -259,10 +219,15 @@ export function AddEquipmentModal({
           </div>
 
           <p className="px-4 pb-4 text-[11px] text-muted-foreground">
-            Automated depreciation — original SRP, release year and category
-            rates — is planned for a future sprint.
+            Per-serial automated depreciation — original SRP, release year and
+            category rates — is planned for a future sprint.
           </p>
         </section>
+
+        <p className="text-[11px] text-muted-foreground">
+          Physical units are registered by serial number from View after the
+          equipment is created.
+        </p>
       </form>
     </Modal>
   );
