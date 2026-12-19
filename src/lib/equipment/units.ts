@@ -13,6 +13,25 @@ export const UNIT_STATUSES = [
 
 export type UnitStatus = (typeof UNIT_STATUSES)[number];
 
+export const UNAVAILABLE_UNIT_STATUSES = [
+  "rented",
+  "maintenance",
+  "damaged",
+  "retired",
+] as const;
+
+export type UnavailableUnitStatus =
+  (typeof UNAVAILABLE_UNIT_STATUSES)[number];
+
+/** Statuses with a one-click "Mark as ..." action on a unit card. */
+export const MARKABLE_UNIT_STATUSES = [
+  "maintenance",
+  "damaged",
+  "retired",
+] as const;
+
+export type MarkableUnitStatus = (typeof MARKABLE_UNIT_STATUSES)[number];
+
 export const UNIT_STATUS_LABELS: Record<UnitStatus, string> = {
   available: "Available",
   rented: "Rented",
@@ -26,6 +45,11 @@ export function isUnitStatus(value: string): value is UnitStatus {
 }
 
 export type UnitSummary = Record<UnitStatus, number> & { total: number };
+
+export type UnavailableUnitCount = {
+  status: UnavailableUnitStatus;
+  count: number;
+};
 
 /** Count units by status; `total` is every registered unit of the model. */
 export function summarizeUnits(
@@ -45,6 +69,15 @@ export function summarizeUnits(
   }
 
   return summary;
+}
+
+/** Non-zero unavailable counts in display order. */
+export function unavailableUnitCounts(
+  summary: UnitSummary,
+): UnavailableUnitCount[] {
+  return UNAVAILABLE_UNIT_STATUSES.filter((status) => summary[status] > 0).map(
+    (status) => ({ status, count: summary[status] }),
+  );
 }
 
 /** Human-readable lifecycle transition for an event row. */

@@ -17,6 +17,7 @@ import {
 } from "@/components/admin/form-field";
 import { formatCurrency, formatDateTime } from "@/lib/equipment/format";
 import {
+  MARKABLE_UNIT_STATUSES,
   UNIT_STATUSES,
   UNIT_STATUS_LABELS,
   describeUnitChange,
@@ -228,6 +229,24 @@ function UnitRow({
           >
             {isPending ? "Updating…" : "Update Status"}
           </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+            Quick mark
+          </span>
+          {MARKABLE_UNIT_STATUSES.map((status) => (
+            <button
+              key={status}
+              type="submit"
+              name="quickStatus"
+              value={status}
+              disabled={isPending || unit.status === status}
+              title={`Mark ${unit.serial_number} as ${UNIT_STATUS_LABELS[status].toLowerCase()}`}
+              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40 ${unitStatusBadgeClass(status)}`}
+            >
+              Mark as {UNIT_STATUS_LABELS[status].toLowerCase()}
+            </button>
+          ))}
         </div>
         {state?.error && !hasShownFieldError ? (
           <p role="alert" className="text-xs text-destructive">

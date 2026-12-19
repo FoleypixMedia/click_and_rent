@@ -265,7 +265,11 @@ export async function changeEquipmentUnitStatus(
   const admin = await requireAdmin();
 
   const unitId = ((formData.get("unitId") as string) ?? "").trim();
-  const status = ((formData.get("status") as string) ?? "").trim();
+  // Quick-mark buttons submit `quickStatus` alongside the dropdown's `status`;
+  // the explicit button wins when it is present.
+  const quickStatus = ((formData.get("quickStatus") as string) ?? "").trim();
+  const dropdownStatus = ((formData.get("status") as string) ?? "").trim();
+  const status = quickStatus || dropdownStatus;
   const note = ((formData.get("note") as string) ?? "").trim();
 
   const errors: Record<string, string> = {};
