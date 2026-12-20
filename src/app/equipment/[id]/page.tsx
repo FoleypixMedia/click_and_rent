@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { SiteHeaderSession } from "@/components/site-header-session";
@@ -19,6 +20,9 @@ export const metadata: Metadata = {
 async function fetchEquipmentDetail(
   id: string,
 ): Promise<EquipmentDetailItem | null> {
+  // Supabase's auth client reads the clock when constructed; wait for a real
+  // request so this data access stays out of the static prerender.
+  await connection();
   const supabase = await createClient();
 
   const { data } = await supabase

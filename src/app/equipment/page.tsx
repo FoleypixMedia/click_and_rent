@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { SiteHeaderSession } from "@/components/site-header-session";
 import { EquipmentCatalog } from "@/components/equipment/equipment-catalog";
@@ -67,6 +68,10 @@ async function fetchCatalog() {
 // the catalogue streams in on the first real request (same pattern as
 // SiteHeaderSession).
 async function CatalogContainer() {
+  // Supabase's auth client reads the clock when it is constructed, which
+  // Next flags as an unstable value during prerender. Wait for a real request
+  // before creating the client so the catalogue streams in behind Suspense.
+  await connection();
   const { items, categories } = await fetchCatalog();
   return <EquipmentCatalog items={items} categories={categories} />;
 }
