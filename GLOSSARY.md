@@ -24,6 +24,16 @@ Domain vocabulary for click_and_rent. These terms are the shared language for is
 
 - **Password reset** — A single-use, 1-hour token that lets a User set a new password. Stored in `password_resets` (token hash, user FK, expiry, used-at).
 
+## Equipment and reservations
+
+- **Equipment model** — A rentable item type stored in `equipment` (name, category, brand, price per day, specifications, archived). `stock` is its derived count of currently `available` units.
+- **Equipment unit** — A physical copy of an Equipment model stored in `equipment_units`, identified by a unique serial number and a lifecycle `status` (`available`, `rented`, `maintenance`, `damaged`, `retired`).
+- **Reservation** — A row in `equipment_reservations` claiming one Equipment unit for one Reservation window on behalf of a booking (`rental` or `service_booking`). Status is `held`, `confirmed`, `out`, `released`, `cancelled`, or `expired`.
+- **Hold** — A Reservation in `held` status. It blocks availability only while its `hold_expires_at` is in the future; a lapsed hold becomes `expired` and stops blocking.
+- **Active reservation** — A `held` (unexpired), `confirmed`, or `out` Reservation. Active reservations for the same Equipment unit may not overlap.
+- **Reservation window** — The half-open interval `[reserved_from, reserved_to)` an Equipment unit is reserved for. Adjacent windows do not overlap.
+- **Availability** — For an Equipment model and Reservation window, the count of `available` Equipment units with no active overlapping Reservation (and the total registered units). Returned by the `equipment_availability` RPC as aggregate `{ available, total }`; customers never read Reservation rows.
+
 ## Supporting concepts
 
 - **Admin workspace** — The separate sidebar-based application for admins (dashboard, users, system settings, logs). Distinct from the customer-facing marketing site.
