@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { SiteHeaderSession } from "@/components/site-header-session";
 import { EquipmentCatalog } from "@/components/equipment/equipment-catalog";
+import { Skeleton } from "@/components/feedback/skeleton";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -60,9 +62,26 @@ async function fetchCatalog() {
   return { items, categories: categories as Array<{ id: string; name: string }> | null };
 }
 
-export default async function EquipmentPage() {
+// The catalogue reads live inventory from Supabase, which cannot be
+// prerendered. Fetch it behind Suspense so the page shell stays static and
+// the catalogue streams in on the first real request (same pattern as
+// SiteHeaderSession).
+async function CatalogContainer() {
   const { items, categories } = await fetchCatalog();
+  return <EquipmentCatalog items={items} categories={categories} />;
+}
 
+function CatalogPlaceholder() {
+  return (
+    <div className="mt-12 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+      {[1, 2, 3, 4, 5, 6].map((i) => (
+        <Skeleton key={i} className="h-[420px]" />
+      ))}
+    </div>
+  );
+}
+
+export default function EquipmentPage() {
   return (
     <div className="flex flex-1 flex-col">
       <SiteHeaderSession current="/equipment" />
@@ -86,7 +105,9 @@ export default async function EquipmentPage() {
           </div>
         </section>
 
-        <EquipmentCatalog items={items} categories={categories} />
+        <Suspense fallback={<CatalogPlaceholder />}>
+          <CatalogContainer />
+        </Suspense>
       </main>
     </div>
   );
