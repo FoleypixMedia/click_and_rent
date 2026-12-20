@@ -1,21 +1,36 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import {
-  AVAILABILITY_OPTIONS,
-  CATEGORY_OPTIONS,
-  DEFAULT_FILTERS,
-  EQUIPMENT,
-  PRICE_MAX,
-  PRICE_MIN,
-  categoryLabel,
-  countByCategory,
-  filterEquipment,
-  hasActiveFilters,
-  type CatalogFilters,
-} from "@/lib/equipment/catalog";
 import { Skeleton } from "@/components/feedback/skeleton";
+
+export type CatalogItem = {
+  id: string;
+  name: string;
+  category: string;
+  categoryLabel: string;
+  pricePerDay: number;
+  stock: number;
+  image: string | null;
+  imageHasBadge?: boolean;
+};
+
+type CatalogFilters = {
+  search: string;
+  category: string;
+  maxPrice: number;
+  availability: "all" | "available" | "unavailable";
+  sort: "name" | "price-asc" | "price-desc";
+};
+
+export const DEFAULT_FILTERS: CatalogFilters = {
+  search: "",
+  category: "all",
+  maxPrice: 6000,
+  availability: "all",
+  sort: "name",
+};
 
 const POLICY = [
   {
@@ -38,6 +53,12 @@ const POLICY = [
 
 const priceFormatter = new Intl.NumberFormat("en-PH");
 
+const AVAILABILITY_OPTIONS: { value: "all" | "available" | "unavailable"; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "available", label: "Available" },
+  { value: "unavailable", label: "Unavailable" },
+];
+
 function SlidersIcon() {
   return (
     <svg
@@ -47,6 +68,7 @@ function SlidersIcon() {
       stroke="currentColor"
       strokeWidth="1.7"
       strokeLinecap="round"
+      strokeLinejoin="round"
       className="size-4"
     >
       <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
@@ -66,6 +88,7 @@ function SearchIcon() {
       stroke="currentColor"
       strokeWidth="1.8"
       strokeLinecap="round"
+      strokeLinejoin="round"
       className="size-4"
     >
       <circle cx="11" cy="11" r="7" />
@@ -81,7 +104,7 @@ function BagIcon() {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="1.7"
       strokeLinecap="round"
       strokeLinejoin="round"
       className="size-4"
@@ -128,22 +151,67 @@ function ChevronIcon({ className = "size-4" }: { className?: string }) {
   );
 }
 
+function priceDisplay(value: number): string {
+  return `₱${priceFormatter.format(value)}`;
+}
+
 export function EquipmentCatalog({
-  isLoading = false,
+  items = [],
+  categories = null,
 }: {
-  isLoading?: boolean;
+  items?: CatalogItem[];
+  categories: Array<{ id: string; name: string }> | null;
 }) {
   const [filters, setFilters] = useState<CatalogFilters>(DEFAULT_FILTERS);
 
-  const results = useMemo(
-    () => filterEquipment(EQUIPMENT, filters),
-    [filters],
+  const results = useMemo(() => {
+    const query = filters.search.trim().toLowerCase();
+
+    return items
+      .filter((item) => {
+        if (filters.category !== "all" && item.category !== filters.category) {
+          return false;
+        }
+
+        if (
+          query &&
+          !`${item.name} ${item.categoryLabel}`.toLowerCase().includes(query)
+        ) {
+          return false;
+        }
+
+        if (item.pricePerDay > filters.maxPrice) {
+          return false;
+        }
+
+        if (filters.availability === "available" && item.stock <= 0) {
+          return false;
+        }
+
+        if (filters.availability === "unavailable" && item.stock > 0) {
+          return false;
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        if (filters.sort === "price-asc") return a.pricePerDay - b.pricePerDay;
+        if (filters.sort === "price-desc") return b.pricePerDay - a.pricePerDay;
+        return a.name.localeCompare(b.name);
+      });
+  }, [items, filters]);
+
+  const active = Object.values(filters).some(
+    (value, index) =>
+      index > 0
+        ? value !== Object.values(DEFAULT_FILTERS)[index]
+        : value !== DEFAULT_FILTERS.search,
   );
-  const counts = useMemo(() => countByCategory(EQUIPMENT), []);
-  const active = hasActiveFilters(filters);
-  const activeCategory = categoryLabel(filters.category);
+  const activeCategory = filters.category === "all" ? "" : filters.category;
   const rangePercent =
-    ((filters.maxPrice - PRICE_MIN) / (PRICE_MAX - PRICE_MIN)) * 100;
+    filters.maxPrice === 6000
+      ? 0
+      : ((filters.maxPrice - 200) / (6000 - 200)) * 100;
 
   function update(patch: Partial<CatalogFilters>) {
     setFilters((current) => ({ ...current, ...patch }));
@@ -184,18 +252,30 @@ export function EquipmentCatalog({
               Equipment category
             </legend>
             <div className="mt-3 space-y-0.5">
-              {CATEGORY_OPTIONS.map((option) => {
-                const selected = filters.category === option.value;
-                const count =
-                  option.value === "all"
-                    ? EQUIPMENT.length
-                    : counts[option.value];
-
+              <button
+                key="all"
+                type="button"
+                onClick={() => update({ category: "all" })}
+                aria-pressed={filters.category === "all"}
+                className={`flex w-full items-center justify-between rounded-md px-2.5 py-2 text-sm transition-colors ${
+                  filters.category === "all"
+                    ? "bg-muted font-medium text-foreground"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                }`}
+              >
+                <span>All equipment</span>
+                <span className="text-xs tabular-nums">{items.length}</span>
+              </button>
+              {(categories ?? []).map((cat) => {
+                const selected = filters.category === cat.id;
+                const count = items.filter(
+                  (i) => i.category === cat.id,
+                ).length;
                 return (
                   <button
-                    key={option.value}
+                    key={cat.id}
                     type="button"
-                    onClick={() => update({ category: option.value })}
+                    onClick={() => update({ category: cat.id })}
                     aria-pressed={selected}
                     className={`flex w-full items-center justify-between rounded-md px-2.5 py-2 text-sm transition-colors ${
                       selected
@@ -203,7 +283,7 @@ export function EquipmentCatalog({
                         : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                     }`}
                   >
-                    <span>{option.label}</span>
+                    <span>{cat.name}</span>
                     <span className="text-xs tabular-nums">{count}</span>
                   </button>
                 );
@@ -216,13 +296,13 @@ export function EquipmentCatalog({
               Price range
             </legend>
             <p className="mt-3 text-sm font-semibold text-foreground">
-              Up to ₱{priceFormatter.format(filters.maxPrice)}{" "}
+              Up to {priceDisplay(filters.maxPrice)}{" "}
               <span className="font-normal text-muted-foreground">/ day</span>
             </p>
             <input
               type="range"
-              min={PRICE_MIN}
-              max={PRICE_MAX}
+              min={200}
+              max={6000}
               step={100}
               value={filters.maxPrice}
               onChange={(event) =>
@@ -235,8 +315,8 @@ export function EquipmentCatalog({
               className="mt-4 h-2 w-full cursor-pointer appearance-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&::-moz-range-thumb]:size-5 [&::-moz-range-thumb]:cursor-pointer [&::-moz-range-thumb]:appearance-none [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-foreground [&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-foreground [&::-webkit-slider-thumb]:shadow-sm"
             />
             <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-              <span>₱{priceFormatter.format(PRICE_MIN)}</span>
-              <span>₱{priceFormatter.format(PRICE_MAX)}</span>
+              <span>₱200</span>
+              <span>₱6,000</span>
             </div>
           </fieldset>
 
@@ -247,7 +327,6 @@ export function EquipmentCatalog({
             <div className="mt-3 space-y-0.5">
               {AVAILABILITY_OPTIONS.map((option) => {
                 const selected = filters.availability === option.value;
-
                 return (
                   <button
                     key={option.value}
@@ -319,7 +398,9 @@ export function EquipmentCatalog({
               {results.length} equipment{" "}
               {results.length === 1 ? "model" : "models"}
             </span>{" "}
-            <span className="text-muted-foreground">{activeCategory}</span>
+            <span className="text-muted-foreground">
+              {activeCategory || "All categories"}
+            </span>
           </p>
 
           <div className="flex items-center gap-3">
@@ -341,29 +422,7 @@ export function EquipmentCatalog({
           </div>
         </div>
 
-        {isLoading ? (
-          <div className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-            {[1, 2, 3, 4, 5, 6].map((index) => (
-              <article
-                key={index}
-                className="flex flex-col overflow-hidden rounded-xl border border-border bg-card"
-              >
-                <div className="relative aspect-[16/10]">
-                  <Skeleton className="absolute inset-0 h-full w-full" />
-                </div>
-                <div className="flex flex-1 flex-col p-5">
-                  <Skeleton className="mt-2 h-4 w-16" />
-                  <Skeleton className="mt-2 h-5 w-3/4" />
-                  <Skeleton className="mt-1 h-4 w-1/2" />
-                  <div className="mt-auto flex items-center justify-between gap-3 pt-8">
-                    <Skeleton className="h-8 w-1/3" />
-                    <Skeleton className="h-10 w-1/4" />
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : results.length === 0 ? (
+        {results.length === 0 ? (
           <div className="mt-6 rounded-xl border border-dashed border-border bg-card px-6 py-16 text-center">
             <h2 className="font-display text-xl font-semibold uppercase">
               No equipment matches
@@ -387,15 +446,23 @@ export function EquipmentCatalog({
                 key={model.id}
                 className="flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/25"
               >
-                <div className="relative aspect-[16/10] bg-[#e9e9e9]">
-                  <Image
-                    src={model.image}
-                    alt={model.name}
-                    fill
-                    sizes="(min-width: 1280px) 30vw, (min-width: 640px) 45vw, 100vw"
-                    className="object-cover"
-                  />
-                  {!model.imageHasBadge && model.stock > 0 ? (
+                <Link
+                  href={`/equipment/${model.id}`}
+                  aria-label={`View ${model.name}`}
+                  className="group relative block aspect-[16/10] bg-[#e9e9e9]"
+                >
+                  {model.image ? (
+                    <Image
+                      src={model.image}
+                      alt={model.name}
+                      fill
+                      sizes="(min-width: 1280px) 30vw, (min-width: 640px) 45vw, 100vw"
+                      className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                    />
+                  ) : (
+                    <Skeleton className="absolute inset-0 h-full w-full" />
+                  )}
+                  {model.stock > 0 ? (
                     <span
                       className="absolute top-3 left-3 inline-flex items-center rounded-full border border-accent/40 px-3 py-1 text-[11px] font-semibold text-accent"
                       style={{
@@ -406,30 +473,35 @@ export function EquipmentCatalog({
                       {model.stock} Available
                     </span>
                   ) : null}
-                </div>
+                </Link>
 
                 <div className="flex flex-1 flex-col p-5">
                   <p className="text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-                    {categoryLabel(model.category)}
+                    {model.categoryLabel.split(" · ")[0] ?? ""}
                   </p>
                   <h2 className="mt-2 text-base font-bold text-foreground">
-                    {model.name}
+                    <Link
+                      href={`/equipment/${model.id}`}
+                      className="hover:underline"
+                    >
+                      {model.name}
+                    </Link>
                   </h2>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Editable demo stock
+                    {model.stock > 0 ? `${model.stock} available` : "Out of stock"}
                   </p>
 
                   <div className="mt-auto flex items-center justify-between gap-3 pt-8">
                     <p className="font-display text-xl font-semibold">
-                      ₱{priceFormatter.format(model.pricePerDay)}{" "}
+                      {priceDisplay(model.pricePerDay)}{" "}
                       <span className="font-sans text-xs font-normal text-muted-foreground">
                         / day
                       </span>
                     </p>
                     <button
                       type="button"
-                      disabled
-                      title="Cart coming soon"
+                      disabled={model.stock <= 0}
+                      title={model.stock <= 0 ? "Out of stock" : "Cart coming soon"}
                       className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed"
                     >
                       <BagIcon />
