@@ -7,10 +7,9 @@ import { fetchEquipmentAvailability } from "@/app/equipment/[id]/availability-ac
 import { Skeleton } from "@/components/feedback/skeleton";
 import {
   AVAILABILITY_CHECK_ERRORS,
-  formatAvailabilityCounts,
-  formatSelectedDates,
+  describeAvailability,
   parseAvailabilityDates,
-  type AvailabilityCheckResult,
+  type AvailabilityUiState,
 } from "@/lib/equipment/availability";
 import { formatCurrency } from "@/lib/equipment/format";
 import type { EquipmentSpecification } from "@/lib/equipment/specifications";
@@ -29,7 +28,6 @@ export type EquipmentDetailItem = {
 };
 
 type DetailTab = "overview" | "specifications";
-type ConfirmedAvailability = Extract<AvailabilityCheckResult, { ok: true }>;
 
 function ChevronLeftIcon() {
   return (
@@ -78,48 +76,42 @@ function StatCard({ label, value }: { label: string; value: string }) {
   );
 }
 
-function availabilityStatus(equipment: EquipmentDetailItem): string {
-  if (equipment.total === 0) return "No units registered";
-  return formatAvailabilityCounts(equipment.available, equipment.total);
-}
-
 export function EquipmentDetail({
   equipment,
+  minDate,
 }: {
   equipment: EquipmentDetailItem;
+  minDate: string;
 }) {
   const [tab, setTab] = useState<DetailTab>("overview");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [availability, setAvailability] =
-    useState<ConfirmedAvailability | null>(null);
-  const [availabilityError, setAvailabilityError] = useState<string | null>(
-    null,
-  );
-  const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
-  const availabilityRequest = useRef(0);
-
-  const selectedDatesLabel = formatSelectedDates(startDate, endDate);
-  const hasDateSelection = Boolean(startDate || endDate);
+  const [availabilityState, setAvailabilityState] =
+    useState<AvailabilityUiState>({ status: "idle" });
+  const latestRequestId = useRef(0);
 
   function updateDates(nextStart: string, nextEnd: string) {
     setStartDate(nextStart);
     setEndDate(nextEnd);
 
-    const requestId = ++availabilityRequest.current;
-    const range = parseAvailabilityDates(nextStart, nextEnd);
-    const hasBothDates = Boolean(nextStart && nextEnd);
+    const requestId = ++latestRequestId.current;
+    const range = parseAvailabilityDates(nextStart, nextEnd, minDate);
 
     if (!range.ok) {
-      setAvailability(null);
-      setAvailabilityError(hasBothDates ? range.error : null);
-      setIsCheckingAvailability(false);
+      setAvailabilityState(
+        nextStart && nextEnd
+          ? {
+              status: "failed",
+              failure: { reason: "validation", error: range.error },
+            }
+          : {
+              status: nextStart || nextEnd ? "incomplete" : "idle",
+            },
+      );
       return;
     }
 
-    setAvailability(null);
-    setAvailabilityError(null);
-    setIsCheckingAvailability(true);
+    setAvailabilityState({ status: "checking" });
 
     void fetchEquipmentAvailability({
       equipmentId: equipment.id,
@@ -127,74 +119,37 @@ export function EquipmentDetail({
       endDate: nextEnd,
     })
       .then((result) => {
-        if (requestId !== availabilityRequest.current) return;
-        setIsCheckingAvailability(false);
-        if (result.ok) {
-          setAvailability(result);
-          setAvailabilityError(null);
-        } else {
-          setAvailability(null);
-          setAvailabilityError(result.error);
-        }
+        if (requestId !== latestRequestId.current) return;
+        setAvailabilityState(
+          result.ok
+            ? {
+                status: "ready",
+                counts: { available: result.available, total: result.total },
+              }
+            : {
+                status: "failed",
+                failure: { reason: result.reason, error: result.error },
+              },
+        );
       })
       .catch(() => {
-        if (requestId !== availabilityRequest.current) return;
-        setIsCheckingAvailability(false);
-        setAvailability(null);
-        setAvailabilityError(AVAILABILITY_CHECK_ERRORS.unavailable);
+        if (requestId !== latestRequestId.current) return;
+        setAvailabilityState({
+          status: "failed",
+          failure: {
+            reason: "unavailable",
+            error: AVAILABILITY_CHECK_ERRORS.unavailable,
+          },
+        });
       });
   }
 
-  let badgeLabel: string;
-  let badgeAvailable = false;
-  if (isCheckingAvailability) {
-    badgeLabel = "Checking dates…";
-  } else if (availability) {
-    badgeAvailable = availability.available > 0;
-    badgeLabel = badgeAvailable
-      ? `${availability.available} Available`
-      : "Unavailable for dates";
-  } else {
-    badgeAvailable = equipment.available > 0;
-    badgeLabel = badgeAvailable
-      ? `${equipment.available} Available`
-      : "Out of stock";
-  }
-
-  let statusLabel = "Status";
-  let statusValue = availabilityStatus(equipment);
-  if (isCheckingAvailability) {
-    statusLabel = "Availability";
-    statusValue = "Checking selected dates…";
-  } else if (availability) {
-    statusLabel = selectedDatesLabel
-      ? `Availability · ${selectedDatesLabel}`
-      : "Availability for selected dates";
-    statusValue = formatAvailabilityCounts(
-      availability.available,
-      availability.total,
-    );
-  }
-
-  let dateStatusMessage: string;
-  if (isCheckingAvailability) {
-    dateStatusMessage = selectedDatesLabel
-      ? `Checking availability for ${selectedDatesLabel}…`
-      : "Checking availability…";
-  } else if (availabilityError) {
-    dateStatusMessage = availabilityError;
-  } else if (availability) {
-    dateStatusMessage = `${formatAvailabilityCounts(
-      availability.available,
-      availability.total,
-    )} for ${selectedDatesLabel ?? "the selected dates"}.`;
-  } else if (hasDateSelection) {
-    dateStatusMessage =
-      "Choose both a start date and an end date to check availability.";
-  } else {
-    dateStatusMessage =
-      "Choose rental dates to check availability for that window.";
-  }
+  const view = describeAvailability({
+    unitCounts: { available: equipment.available, total: equipment.total },
+    startDate,
+    endDate,
+    state: availabilityState,
+  });
 
   const category = equipment.category || "Uncategorized";
 
@@ -245,12 +200,12 @@ export function EquipmentDetail({
             </span>
             <span
               className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-semibold ${
-                badgeAvailable
+                view.badgeTone === "positive"
                   ? "border-accent/40 bg-accent/10 text-accent"
                   : "border-border bg-muted text-muted-foreground"
               }`}
             >
-              {badgeLabel}
+              {view.badgeLabel}
             </span>
           </div>
 
@@ -317,8 +272,9 @@ export function EquipmentDetail({
                     id="detail-start-date"
                     type="date"
                     value={startDate}
+                    min={minDate}
                     aria-describedby="availability-date-status"
-                    aria-invalid={availabilityError ? true : undefined}
+                    aria-invalid={view.markDatesInvalid ? true : undefined}
                     onChange={(event) =>
                       updateDates(event.target.value, endDate)
                     }
@@ -336,9 +292,9 @@ export function EquipmentDetail({
                     id="detail-end-date"
                     type="date"
                     value={endDate}
-                    min={startDate || undefined}
+                    min={startDate || minDate}
                     aria-describedby="availability-date-status"
-                    aria-invalid={availabilityError ? true : undefined}
+                    aria-invalid={view.markDatesInvalid ? true : undefined}
                     onChange={(event) =>
                       updateDates(startDate, event.target.value)
                     }
@@ -351,12 +307,23 @@ export function EquipmentDetail({
                 role="status"
                 aria-live="polite"
                 className={`mt-2 text-[11px] leading-relaxed ${
-                  availabilityError
+                  view.messageIsError
                     ? "text-destructive"
                     : "text-muted-foreground"
                 }`}
               >
-                {dateStatusMessage}
+                {view.message}
+                {view.showSignInLink ? (
+                  <>
+                    {" "}
+                    <Link
+                      href="/auth/sign-in"
+                      className="font-semibold text-foreground underline underline-offset-2"
+                    >
+                      Sign in
+                    </Link>
+                  </>
+                ) : null}
               </p>
             </div>
 
@@ -391,15 +358,7 @@ export function EquipmentDetail({
           <button
             type="button"
             disabled
-            title={
-              availability && availability.available <= 0
-                ? "Unavailable for selected dates"
-                : isCheckingAvailability
-                  ? "Checking availability for selected dates"
-                  : badgeAvailable
-                    ? "Cart coming soon"
-                    : "Out of stock"
-            }
+            title={view.buttonTitle}
             className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-70"
           >
             <BagIcon />
@@ -466,7 +425,7 @@ export function EquipmentDetail({
                 label="Rental price"
                 value={`${formatCurrency(equipment.pricePerDay)} per day`}
               />
-              <StatCard label={statusLabel} value={statusValue} />
+              <StatCard label={view.statusLabel} value={view.statusValue} />
             </div>
           </div>
         ) : (

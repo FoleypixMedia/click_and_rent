@@ -10,6 +10,7 @@
  */
 import {
   AVAILABILITY_CHECK_ERRORS,
+  parseAvailabilityCounts,
   parseAvailabilityDates,
   type AvailabilityCheckResult,
 } from "@/lib/equipment/availability";
@@ -18,48 +19,18 @@ import { createClient } from "@/lib/supabase/server";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function rpcErrorCode(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error) {
-    return String((error as { code?: unknown }).code ?? "");
-  }
-  return "";
-}
-
-function rpcErrorMessage(error: unknown): string {
-  if (error && typeof error === "object" && "message" in error) {
-    return String((error as { message?: unknown }).message ?? "");
+function rpcErrorField(error: unknown, field: "code" | "message"): string {
+  if (error && typeof error === "object" && field in error) {
+    return String((error as Record<string, unknown>)[field] ?? "");
   }
   return "";
 }
 
 function isPermissionError(error: unknown): boolean {
   return (
-    rpcErrorCode(error) === "42501" ||
-    rpcErrorMessage(error).toLowerCase().includes("permission denied")
+    rpcErrorField(error, "code") === "42501" ||
+    rpcErrorField(error, "message").toLowerCase().includes("permission denied")
   );
-}
-
-function parseCounts(
-  data: unknown,
-): { available: number; total: number } | null {
-  if (!data || typeof data !== "object") return null;
-
-  const payload = data as { available?: unknown; total?: unknown };
-  const { available, total } = payload;
-
-  if (
-    typeof available !== "number" ||
-    typeof total !== "number" ||
-    !Number.isInteger(available) ||
-    !Number.isInteger(total) ||
-    available < 0 ||
-    total < 0 ||
-    available > total
-  ) {
-    return null;
-  }
-
-  return { available, total };
 }
 
 export async function fetchEquipmentAvailability(input: {
@@ -70,21 +41,29 @@ export async function fetchEquipmentAvailability(input: {
   const equipmentId =
     typeof input?.equipmentId === "string" ? input.equipmentId.trim() : "";
   if (!UUID_PATTERN.test(equipmentId)) {
-    return { ok: false, error: AVAILABILITY_CHECK_ERRORS.invalidEquipment };
+    return {
+      ok: false,
+      reason: "unavailable",
+      error: AVAILABILITY_CHECK_ERRORS.invalidEquipment,
+    };
   }
 
   const startDate = typeof input?.startDate === "string" ? input.startDate : "";
   const endDate = typeof input?.endDate === "string" ? input.endDate : "";
   const range = parseAvailabilityDates(startDate, endDate);
   if (!range.ok) {
-    return { ok: false, error: range.error };
+    return { ok: false, reason: "validation", error: range.error };
   }
 
   let supabase;
   try {
     supabase = await createClient();
   } catch {
-    return { ok: false, error: AVAILABILITY_CHECK_ERRORS.unavailable };
+    return {
+      ok: false,
+      reason: "unavailable",
+      error: AVAILABILITY_CHECK_ERRORS.unavailable,
+    };
   }
 
   const { data, error } = await supabase.rpc("equipment_availability", {
@@ -94,24 +73,27 @@ export async function fetchEquipmentAvailability(input: {
   });
 
   if (error) {
+    return isPermissionError(error)
+      ? {
+          ok: false,
+          reason: "signIn",
+          error: AVAILABILITY_CHECK_ERRORS.signIn,
+        }
+      : {
+          ok: false,
+          reason: "unavailable",
+          error: AVAILABILITY_CHECK_ERRORS.unavailable,
+        };
+  }
+
+  const counts = parseAvailabilityCounts(data);
+  if (!counts) {
     return {
       ok: false,
-      error: isPermissionError(error)
-        ? AVAILABILITY_CHECK_ERRORS.signIn
-        : AVAILABILITY_CHECK_ERRORS.unavailable,
+      reason: "unavailable",
+      error: AVAILABILITY_CHECK_ERRORS.unavailable,
     };
   }
 
-  const counts = parseCounts(data);
-  if (!counts) {
-    return { ok: false, error: AVAILABILITY_CHECK_ERRORS.unavailable };
-  }
-
-  return {
-    ok: true,
-    ...counts,
-    from: range.from,
-    to: range.to,
-    days: range.days,
-  };
+  return { ok: true, ...counts };
 }

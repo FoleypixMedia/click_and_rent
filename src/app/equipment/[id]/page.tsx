@@ -9,6 +9,10 @@ import {
 } from "@/components/equipment/equipment-detail";
 import { Skeleton } from "@/components/feedback/skeleton";
 import { createClient } from "@/lib/supabase/server";
+import {
+  manilaCalendarDate,
+  parseAvailabilityCounts,
+} from "@/lib/equipment/availability";
 import { parseStoredSpecifications } from "@/lib/equipment/specifications";
 
 export const metadata: Metadata = {
@@ -52,13 +56,13 @@ async function fetchEquipmentDetail(
   // aggregate counts through a security-definer RPC that returns counts only.
   let available = record.stock;
   let total = record.stock;
-  const { data: counts } = await supabase.rpc("equipment_unit_counts", {
+  const { data: rawCounts } = await supabase.rpc("equipment_unit_counts", {
     p_equipment_id: id,
   });
-  if (counts && typeof counts === "object") {
-    const parsed = counts as { available?: unknown; total?: unknown };
-    if (typeof parsed.available === "number") available = parsed.available;
-    if (typeof parsed.total === "number") total = parsed.total;
+  const counts = parseAvailabilityCounts(rawCounts);
+  if (counts) {
+    available = counts.available;
+    total = counts.total;
   }
 
   return {
@@ -78,7 +82,7 @@ async function fetchEquipmentDetail(
 async function EquipmentDetailLoader({ id }: { id: string }) {
   const detail = await fetchEquipmentDetail(id);
   if (!detail) notFound();
-  return <EquipmentDetail equipment={detail} />;
+  return <EquipmentDetail equipment={detail} minDate={manilaCalendarDate()} />;
 }
 
 function EquipmentDetailSkeleton() {
