@@ -12,6 +12,7 @@ import {
   textareaClass,
 } from "@/components/admin/form-field";
 import type { AdminEquipment } from "@/app/admin/equipment/types";
+import { serializeSpecifications } from "@/lib/equipment/specifications";
 
 export function EditEquipmentModal({
   equipment,
@@ -124,6 +125,21 @@ export function EditEquipmentModal({
         </div>
 
         <Field
+          id="edit-equipment-brand"
+          label="Brand"
+          error={state?.fieldErrors?.brand}
+        >
+          <input
+            id="edit-equipment-brand"
+            name="brand"
+            defaultValue={equipment.brand ?? ""}
+            maxLength={100}
+            placeholder="e.g. Benro"
+            className={inputClass}
+          />
+        </Field>
+
+        <Field
           id="edit-equipment-description"
           label="Description"
           error={state?.fieldErrors?.description}
@@ -134,6 +150,23 @@ export function EditEquipmentModal({
             rows={4}
             maxLength={1000}
             defaultValue={equipment.description ?? ""}
+            className={textareaClass}
+          />
+        </Field>
+
+        <Field
+          id="edit-equipment-specifications"
+          label="Specifications"
+          error={state?.fieldErrors?.specifications}
+          hint="One specification per line as Label: Value."
+        >
+          <textarea
+            id="edit-equipment-specifications"
+            name="specifications"
+            rows={4}
+            maxLength={2000}
+            placeholder={"Weight: 1.6 kg\nMaterial: Aluminum"}
+            defaultValue={serializeSpecifications(equipment.specifications)}
             className={textareaClass}
           />
         </Field>

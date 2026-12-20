@@ -1,4 +1,5 @@
 import type { UnitStatus } from "@/lib/equipment/units";
+import type { EquipmentSpecification } from "@/lib/equipment/specifications";
 
 /**
  * Shared admin equipment types.
@@ -16,6 +17,8 @@ export type AdminEquipment = {
   id: string;
   name: string;
   description: string | null;
+  brand: string | null;
+  specifications: EquipmentSpecification[] | null;
   price_per_day: number;
   deprecated_value: number;
   /** Derived: number of units whose status is `available`. */

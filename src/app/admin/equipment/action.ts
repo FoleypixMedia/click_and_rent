@@ -14,6 +14,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { parseSpecificationsText } from "@/lib/equipment/specifications";
 
 type CategoryState =
   | {
@@ -50,6 +51,9 @@ const PRICE_NEGATIVE = "Price per day must be 0 or greater.";
 const DEPRECATED_NEGATIVE = "Deprecated value must be 0 or greater.";
 const CATEGORY_REQUIRED = "Choose a category.";
 const DESCRIPTION_TOO_LONG = "Description must be 1000 characters or fewer.";
+const BRAND_TOO_LONG = "Brand must be 100 characters or fewer.";
+const SPECIFICATIONS_TOO_LONG =
+  "Specifications must be 2000 characters or fewer.";
 const IMAGE_URL_INVALID = "Image URL must start with http:// or https://.";
 
 /* ------------------------------------------------------------------ helpers */
@@ -72,6 +76,8 @@ function validateEquipment(fields: {
   pricePerDay: string;
   deprecatedValue: string;
   description: string;
+  brand: string;
+  specifications: string;
   imageUrl: string;
 }): Record<string, string> {
   const errors: Record<string, string> = {};
@@ -104,11 +110,24 @@ function validateEquipment(fields: {
     errors.description = DESCRIPTION_TOO_LONG;
   }
 
+  if (fields.brand.length > 100) {
+    errors.brand = BRAND_TOO_LONG;
+  }
+
+  if (fields.specifications.length > 2000) {
+    errors.specifications = SPECIFICATIONS_TOO_LONG;
+  }
+
   if (fields.imageUrl && !/^https?:\/\//i.test(fields.imageUrl)) {
     errors.imageUrl = IMAGE_URL_INVALID;
   }
 
   return errors;
+}
+
+function parseSpecifications(input: string) {
+  const specs = parseSpecificationsText(input);
+  return specs.length > 0 ? specs : null;
 }
 
 /* -------------------------------------------------------------- categories */
@@ -314,6 +333,10 @@ export async function createEquipment(
     (formData.get("deprecatedValue") as string) ?? ""
   ).trim();
   const description = ((formData.get("description") as string) ?? "").trim();
+  const brand = ((formData.get("brand") as string) ?? "").trim();
+  const specificationsInput = (
+    (formData.get("specifications") as string) ?? ""
+  ).trim();
   const imageUrlInput = ((formData.get("imageUrl") as string) ?? "").trim();
 
   const errors = validateEquipment({
@@ -322,6 +345,8 @@ export async function createEquipment(
     pricePerDay,
     deprecatedValue,
     description,
+    brand,
+    specifications: specificationsInput,
     imageUrl: imageUrlInput,
   });
 
@@ -388,6 +413,8 @@ export async function createEquipment(
       category_id: categoryId,
       name,
       description: description || null,
+      brand: brand || null,
+      specifications: parseSpecifications(specificationsInput),
       price_per_day: Number(pricePerDay),
       deprecated_value: Number(deprecatedValue),
       // Stock is derived from registered units and starts empty.
@@ -430,6 +457,10 @@ export async function updateEquipment(
     (formData.get("deprecatedValue") as string) ?? ""
   ).trim();
   const description = ((formData.get("description") as string) ?? "").trim();
+  const brand = ((formData.get("brand") as string) ?? "").trim();
+  const specificationsInput = (
+    (formData.get("specifications") as string) ?? ""
+  ).trim();
   const imageUrlInput = ((formData.get("imageUrl") as string) ?? "").trim();
 
   const errors = validateEquipment({
@@ -438,6 +469,8 @@ export async function updateEquipment(
     pricePerDay,
     deprecatedValue,
     description,
+    brand,
+    specifications: specificationsInput,
     imageUrl: imageUrlInput,
   });
 
@@ -507,6 +540,8 @@ export async function updateEquipment(
     category_id: categoryId,
     name,
     description: description || null,
+    brand: brand || null,
+    specifications: parseSpecifications(specificationsInput),
     price_per_day: Number(pricePerDay),
     deprecated_value: Number(deprecatedValue),
   };

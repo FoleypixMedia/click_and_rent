@@ -27,7 +27,7 @@ async function fetchCatalogData() {
   const { data: equipment } = await supabase
     .from("equipment")
     .select(
-      "id, name, description, price_per_day, deprecated_value, stock, image_url, archived, category_id, equipment_categories(name), created_at, updated_at",
+      "id, name, description, brand, specifications, price_per_day, deprecated_value, stock, image_url, archived, category_id, equipment_categories(name), created_at, updated_at",
     )
     .order("created_at", { ascending: false });
 

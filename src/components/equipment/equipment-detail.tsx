@@ -1,0 +1,360 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useState } from "react";
+import { Skeleton } from "@/components/feedback/skeleton";
+import { formatCurrency } from "@/lib/equipment/format";
+import type { EquipmentSpecification } from "@/lib/equipment/specifications";
+
+export type EquipmentDetailItem = {
+  id: string;
+  name: string;
+  category: string;
+  brand: string | null;
+  description: string | null;
+  pricePerDay: number;
+  available: number;
+  total: number;
+  image: string | null;
+  specifications: EquipmentSpecification[];
+};
+
+type DetailTab = "overview" | "specifications";
+
+function ChevronLeftIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-4"
+    >
+      <path d="m15 18-6-6 6-6" />
+    </svg>
+  );
+}
+
+function BagIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-4"
+    >
+      <path d="M6 2 4 6v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6l-2-4Z" />
+      <path d="M4 6h16" />
+      <path d="M16 10a4 4 0 0 1-8 0" />
+    </svg>
+  );
+}
+
+function StatCard({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-border bg-background/60 px-4 py-3">
+      <p className="text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+        {label}
+      </p>
+      <p className="mt-1 text-sm font-semibold text-foreground">{value}</p>
+    </div>
+  );
+}
+
+function availabilityStatus(equipment: EquipmentDetailItem): string {
+  if (equipment.total === 0) return "No units registered";
+  return `${equipment.available} of ${equipment.total} ${
+    equipment.total === 1 ? "item" : "items"
+  } available`;
+}
+
+export function EquipmentDetail({
+  equipment,
+}: {
+  equipment: EquipmentDetailItem;
+}) {
+  const [tab, setTab] = useState<DetailTab>("overview");
+  const isAvailable = equipment.available > 0;
+  const category = equipment.category || "Uncategorized";
+
+  return (
+    <div className="mx-auto w-full max-w-[1200px] px-6 py-8">
+      <nav
+        aria-label="Breadcrumb"
+        className="mb-6 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+      >
+        <Link href="/equipment" className="transition-colors hover:text-foreground">
+          Equipment
+        </Link>
+        <span aria-hidden="true">/</span>
+        <span>{category}</span>
+        <span aria-hidden="true">/</span>
+        <span className="text-foreground">{equipment.name}</span>
+      </nav>
+
+      <Link
+        href="/equipment"
+        className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <ChevronLeftIcon />
+        Back to equipment
+      </Link>
+
+      <section className="grid gap-8 lg:grid-cols-[1.05fr_1fr]">
+        <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-border bg-card">
+          {equipment.image ? (
+            <Image
+              src={equipment.image}
+              alt={equipment.name}
+              fill
+              sizes="(min-width: 1024px) 50vw, 100vw"
+              className="object-cover"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center">
+              <Skeleton className="h-full w-full" />
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-col rounded-xl border border-border bg-card p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="rounded-full border border-border bg-muted px-3 py-1 text-[11px] font-medium text-muted-foreground">
+              {category}
+            </span>
+            <span
+              className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-semibold ${
+                isAvailable
+                  ? "border-accent/40 bg-accent/10 text-accent"
+                  : "border-border bg-muted text-muted-foreground"
+              }`}
+            >
+              {isAvailable ? `${equipment.available} Available` : "Out of stock"}
+            </span>
+          </div>
+
+          <h1 className="mt-4 font-display text-3xl leading-tight font-bold tracking-tight uppercase">
+            {equipment.name}
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            {equipment.description?.trim()
+              ? equipment.description
+              : `${equipment.name} available for rent.`}
+          </p>
+
+          <div className="mt-6 border-t border-border pt-5">
+            <p className="text-[10px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
+              Rental price per day
+            </p>
+            <p className="mt-1 font-display text-3xl font-bold">
+              {formatCurrency(equipment.pricePerDay)}
+              <span className="ml-1 font-sans text-sm font-normal text-muted-foreground">
+                / day
+              </span>
+            </p>
+          </div>
+
+          <div className="mt-5 space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                Quantity
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled
+                  aria-label="Decrease quantity"
+                  className="grid size-8 place-items-center rounded-md border border-border text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  −
+                </button>
+                <span className="w-6 text-center text-sm font-semibold">1</span>
+                <button
+                  type="button"
+                  disabled
+                  aria-label="Increase quantity"
+                  className="grid size-8 place-items-center rounded-md border border-border text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                Rental duration
+              </p>
+              <div className="mt-2 grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="detail-start-date"
+                    className="mb-1 block text-[11px] text-muted-foreground"
+                  >
+                    Start date
+                  </label>
+                  <input
+                    id="detail-start-date"
+                    type="date"
+                    disabled
+                    className="h-10 w-full rounded-lg border border-border bg-input px-3 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="detail-end-date"
+                    className="mb-1 block text-[11px] text-muted-foreground"
+                  >
+                    End date
+                  </label>
+                  <input
+                    id="detail-end-date"
+                    type="date"
+                    disabled
+                    className="h-10 w-full rounded-lg border border-border bg-input px-3 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                Pickup options
+              </p>
+              <div className="mt-2 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled
+                  className="h-10 rounded-lg border border-border bg-muted text-sm font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-70"
+                >
+                  Pickup
+                </button>
+                <button
+                  type="button"
+                  disabled
+                  className="h-10 rounded-lg border border-border bg-card text-sm font-medium text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Delivery
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
+            Online booking — rental dates, pickup, and cart — is coming soon.
+            Availability above reflects the units currently on hand.
+          </p>
+
+          <button
+            type="button"
+            disabled
+            title={isAvailable ? "Cart coming soon" : "Out of stock"}
+            className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            <BagIcon />
+            Add to Cart
+          </button>
+        </div>
+      </section>
+
+      <section className="mt-8 overflow-hidden rounded-xl border border-border bg-card">
+        <div
+          role="tablist"
+          aria-label="Equipment details"
+          className="flex items-center gap-1 border-b border-border px-4 py-2"
+        >
+          {(
+            [
+              { id: "overview", label: "Overview" },
+              { id: "specifications", label: "Specifications" },
+            ] as const
+          ).map((option) => {
+            const selected = tab === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`equipment-panel-${option.id}`}
+                onClick={() => setTab(option.id)}
+                className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                  selected
+                    ? "bg-muted text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {tab === "overview" ? (
+          <div
+            id="equipment-panel-overview"
+            role="tabpanel"
+            className="p-6"
+          >
+            <p className="text-[10px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
+              Professional rental equipment
+            </p>
+            <h2 className="mt-2 font-display text-2xl font-bold tracking-tight uppercase">
+              {equipment.name}
+            </h2>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              {equipment.description?.trim()
+                ? equipment.description
+                : "No overview provided."}
+            </p>
+
+            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <StatCard label="Equipment category" value={category} />
+              <StatCard label="Brand" value={equipment.brand?.trim() || "—"} />
+              <StatCard
+                label="Rental price"
+                value={`${formatCurrency(equipment.pricePerDay)} per day`}
+              />
+              <StatCard label="Status" value={availabilityStatus(equipment)} />
+            </div>
+          </div>
+        ) : (
+          <div
+            id="equipment-panel-specifications"
+            role="tabpanel"
+            className="p-6"
+          >
+            {equipment.specifications.length > 0 ? (
+              <dl className="grid gap-3 sm:grid-cols-2">
+                {equipment.specifications.map((spec, index) => (
+                  <div
+                    key={`${spec.label}-${index}`}
+                    className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/60 px-4 py-3"
+                  >
+                    <dt className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                      {spec.label}
+                    </dt>
+                    <dd className="text-sm font-medium text-foreground">
+                      {spec.value || "—"}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+                No specifications listed for this equipment yet.
+              </p>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

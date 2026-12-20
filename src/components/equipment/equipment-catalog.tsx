@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Skeleton } from "@/components/feedback/skeleton";
 
@@ -445,14 +446,18 @@ export function EquipmentCatalog({
                 key={model.id}
                 className="flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/25"
               >
-                <div className="relative aspect-[16/10] bg-[#e9e9e9]">
+                <Link
+                  href={`/equipment/${model.id}`}
+                  aria-label={`View ${model.name}`}
+                  className="group relative block aspect-[16/10] bg-[#e9e9e9]"
+                >
                   {model.image ? (
                     <Image
                       src={model.image}
                       alt={model.name}
                       fill
                       sizes="(min-width: 1280px) 30vw, (min-width: 640px) 45vw, 100vw"
-                      className="object-cover"
+                      className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                     />
                   ) : (
                     <Skeleton className="absolute inset-0 h-full w-full" />
@@ -468,14 +473,19 @@ export function EquipmentCatalog({
                       {model.stock} Available
                     </span>
                   ) : null}
-                </div>
+                </Link>
 
                 <div className="flex flex-1 flex-col p-5">
                   <p className="text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
                     {model.categoryLabel.split(" · ")[0] ?? ""}
                   </p>
                   <h2 className="mt-2 text-base font-bold text-foreground">
-                    {model.name}
+                    <Link
+                      href={`/equipment/${model.id}`}
+                      className="hover:underline"
+                    >
+                      {model.name}
+                    </Link>
                   </h2>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {model.stock > 0 ? `${model.stock} available` : "Out of stock"}

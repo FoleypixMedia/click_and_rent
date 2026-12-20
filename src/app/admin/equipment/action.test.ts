@@ -344,6 +344,8 @@ describe("equipment server actions", () => {
         category_id: CATEGORY_ID,
         name: "Test Camera",
         description: null,
+        brand: null,
+        specifications: null,
         price_per_day: 1500,
         deprecated_value: 500,
         stock: 0,
@@ -437,6 +439,57 @@ describe("equipment server actions", () => {
       expect(result.error).toBeNull();
     });
 
+    it("rejects a brand over 100 characters and specifications over 2000 characters", async () => {
+      const brandResult = await createEquipment(
+        null,
+        toEquipmentFormData({ brand: "B".repeat(101) }),
+      );
+
+      expect((brandResult as EquipmentState).fieldErrors).toEqual({
+        brand: "Brand must be 100 characters or fewer.",
+      });
+
+      const specResult = await createEquipment(
+        null,
+        toEquipmentFormData({ specifications: "S".repeat(2001) }),
+      );
+
+      expect((specResult as EquipmentState).fieldErrors).toEqual({
+        specifications: "Specifications must be 2000 characters or fewer.",
+      });
+    });
+
+    it("persists brand and parsed specifications", async () => {
+      mockAdminClient();
+      mockEquipmentChain({
+        data: {
+          id: EQUIPMENT_ID,
+          name: "Test Camera",
+          category_id: CATEGORY_ID,
+        },
+        error: null,
+      });
+
+      const result = await createEquipment(
+        null,
+        toEquipmentFormData({
+          brand: "  Benro  ",
+          specifications: "Weight: 1.6 kg\nMax height: 165 cm\n\n",
+        }),
+      );
+
+      expect(mockInsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          brand: "Benro",
+          specifications: [
+            { label: "Weight", value: "1.6 kg" },
+            { label: "Max height", value: "165 cm" },
+          ],
+        }),
+      );
+      expect(result.error).toBeNull();
+    });
+
     it("creates equipment with an image upload", async () => {
       mockAdminClient();
       mockStorageFrom.mockReturnValue({
@@ -521,6 +574,8 @@ describe("equipment server actions", () => {
         category_id: CATEGORY_ID,
         name: "Updated Camera",
         description: null,
+        brand: null,
+        specifications: null,
         price_per_day: 2000,
         deprecated_value: 600,
       });
@@ -598,6 +653,44 @@ describe("equipment server actions", () => {
         expect.objectContaining({
           description: "Updated copy",
           image_url: null,
+        }),
+      );
+      expect(result.error).toBeNull();
+    });
+
+    it("persists brand and parses specifications on update", async () => {
+      mockAdminClient();
+      mockFrom.mockReturnValue({ update: mockUpdate });
+      mockUpdate.mockReturnValue({ eq: mockEq });
+      mockEq.mockReturnValue({ select: mockSelect });
+      mockSelect.mockReturnValue({ maybeSingle: mockMaybeSingle });
+      mockMaybeSingle.mockResolvedValue({
+        data: {
+          id: EQUIPMENT_ID,
+          name: "Updated Camera",
+          category_id: CATEGORY_ID,
+        },
+        error: null,
+      });
+
+      const fd = new FormData();
+      fd.set("id", EQUIPMENT_ID);
+      fd.set("name", "Updated Camera");
+      fd.set("categoryId", CATEGORY_ID);
+      fd.set("pricePerDay", "2000");
+      fd.set("deprecatedValue", "600");
+      fd.set("brand", "Sony");
+      fd.set("specifications", "Sensor: Full-frame\nMount: E-mount");
+
+      const result = await updateEquipment(null, fd);
+
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          brand: "Sony",
+          specifications: [
+            { label: "Sensor", value: "Full-frame" },
+            { label: "Mount", value: "E-mount" },
+          ],
         }),
       );
       expect(result.error).toBeNull();
