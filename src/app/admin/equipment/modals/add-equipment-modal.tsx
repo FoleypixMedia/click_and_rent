@@ -112,6 +112,21 @@ export function AddEquipmentModal({
         </div>
 
         <Field
+          id="add-equipment-brand"
+          label="Brand"
+          error={state?.fieldErrors?.brand}
+        >
+          <input
+            id="add-equipment-brand"
+            name="brand"
+            defaultValue=""
+            maxLength={100}
+            placeholder="e.g. Benro"
+            className={inputClass}
+          />
+        </Field>
+
+        <Field
           id="add-equipment-description"
           label="Description"
           error={state?.fieldErrors?.description}
@@ -121,6 +136,22 @@ export function AddEquipmentModal({
             name="description"
             rows={4}
             maxLength={1000}
+            className={textareaClass}
+          />
+        </Field>
+
+        <Field
+          id="add-equipment-specifications"
+          label="Specifications"
+          error={state?.fieldErrors?.specifications}
+          hint="One specification per line as Label: Value."
+        >
+          <textarea
+            id="add-equipment-specifications"
+            name="specifications"
+            rows={4}
+            maxLength={2000}
+            placeholder={"Weight: 1.6 kg\nMaterial: Aluminum"}
             className={textareaClass}
           />
         </Field>
