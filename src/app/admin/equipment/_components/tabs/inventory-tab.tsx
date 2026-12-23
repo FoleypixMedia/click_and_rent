@@ -13,7 +13,7 @@ import {
   type UnitSummary,
 } from "@/lib/equipment/units";
 import { ConfirmArchiveModal } from "../modals/confirm-archive-modal";
-import type { AdminEquipment, AdminEquipmentUnit } from "../types";
+import type { AdminEquipment, AdminEquipmentUnit } from "../../types";
 
 type PendingArchive = {
   id: string;

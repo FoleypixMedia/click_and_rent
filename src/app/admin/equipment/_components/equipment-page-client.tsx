@@ -14,7 +14,7 @@ import type {
   AdminEquipment,
   AdminEquipmentUnit,
   AdminUnitEvent,
-} from "./types";
+} from "../types";
 
 type Tab = "inventory" | "categories" | "stock-history";
 

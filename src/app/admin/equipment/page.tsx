@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth/admin";
 import { createClient } from "@/lib/supabase/server";
-import { EquipmentPageClient } from "./equipment-page-client";
+import { EquipmentPageClient } from "./_components/equipment-page-client";
 import type {
   AdminCategory,
   AdminEquipment,
