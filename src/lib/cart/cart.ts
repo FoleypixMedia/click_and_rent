@@ -3,8 +3,9 @@
  *
  * Dates are inclusive civil calendar days in Asia/Manila (same convention as
  * the equipment detail availability picker). The cart only stores what the
- * customer selected; server-side availability and booking submission arrive
- * in the later booking stories.
+ * customer selected and recorded availability caps; the whole selection is
+ * validated on the server before booking submission arrives in the later
+ * booking stories.
  */
 import {
   AVAILABILITY_DATE_ERRORS,
@@ -82,16 +83,21 @@ function resolveMaxQuantity(
   return Math.min(requested, MAX_CART_LINE_QUANTITY);
 }
 
+/** True when a value is a valid whole-number cart quantity (1..99). */
+export function isValidCartLineQuantity(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= MAX_CART_LINE_QUANTITY
+  );
+}
+
 function validateQuantity(
   quantity: unknown,
   maxQuantity?: number,
 ): string | null {
-  if (
-    typeof quantity !== "number" ||
-    !Number.isInteger(quantity) ||
-    quantity < 1 ||
-    quantity > MAX_CART_LINE_QUANTITY
-  ) {
+  if (!isValidCartLineQuantity(quantity)) {
     return CART_LINE_ERRORS.quantityInvalid;
   }
   if (maxQuantity !== undefined && quantity > maxQuantity) {

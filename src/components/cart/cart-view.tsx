@@ -2,11 +2,19 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { checkCartAvailability } from "@/app/cart/availability-action";
 import { BagIcon } from "@/components/bag-icon";
 import { useCart } from "@/components/cart/use-cart";
 import { FieldError } from "@/components/feedback/field-error";
 import { Skeleton } from "@/components/feedback/skeleton";
+import {
+  CART_AVAILABILITY_ERRORS,
+  buildCartAvailabilityRequest,
+  cartLineAvailabilityError,
+  describeCartAvailability,
+  type CartAvailabilityUiState,
+} from "@/lib/cart/availability";
 import {
   CART_LINE_ERRORS,
   cartLineKey,
@@ -38,9 +46,11 @@ function TrashIcon() {
 function CartLineCard({
   line,
   index,
+  availabilityError,
 }: {
   line: CartLine;
   index: number;
+  availabilityError: string | null;
 }) {
   const { updateQuantity, removeLine } = useCart();
   const key = cartLineKey(line);
@@ -104,6 +114,11 @@ function CartLineCard({
                   ? ` · ${days} ${days === 1 ? "day" : "days"}`
                   : ""}
               </p>
+              {availabilityError ? (
+                <p className="mt-2 text-xs font-medium text-destructive">
+                  {availabilityError}
+                </p>
+              ) : null}
             </div>
             <button
               type="button"
@@ -179,9 +194,112 @@ function CartLineCard({
   );
 }
 
+const AVAILABILITY_TONE_CLASSES: Record<
+  ReturnType<typeof describeCartAvailability>["tone"],
+  string
+> = {
+  neutral: "border-border bg-background text-foreground",
+  checking: "border-border bg-muted/60 text-foreground",
+  positive: "border-accent/40 bg-accent/10 text-accent",
+  negative: "border-destructive/30 bg-destructive/5 text-destructive",
+};
+
+function CartAvailabilityPanel({
+  state,
+  onRetry,
+}: {
+  state: CartAvailabilityUiState;
+  onRetry: () => void;
+}) {
+  const description = describeCartAvailability(state);
+
+  return (
+    <div
+      role={description.tone === "negative" ? "alert" : "status"}
+      aria-live="polite"
+      aria-busy={state.status === "checking"}
+      className={`mt-5 rounded-lg border px-4 py-3 ${AVAILABILITY_TONE_CLASSES[description.tone]}`}
+    >
+      <p className="text-xs font-semibold">{description.title}</p>
+      <p className="mt-1 text-[11px] leading-relaxed opacity-90">
+        {description.message}
+      </p>
+      {description.showSignInLink ? (
+        <Link
+          href="/auth/sign-in"
+          className="mt-3 inline-flex h-8 items-center rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+        >
+          Sign in
+        </Link>
+      ) : null}
+      {description.showRetry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-3 inline-flex h-8 items-center rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+        >
+          Try again
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function CartView() {
   const { lines, hydrated } = useCart();
   const summary = summarizeCart(lines);
+  const [requestToken, setRequestToken] = useState(0);
+  const [availability, setAvailability] = useState<{
+    lines: ReadonlyArray<CartLine> | null;
+    token: number;
+    state: CartAvailabilityUiState;
+  }>({
+    lines: null,
+    token: -1,
+    state: { status: "idle" },
+  });
+
+  useEffect(() => {
+    if (!hydrated || lines.length === 0) return;
+
+    let cancelled = false;
+    const requestLines = lines;
+    const token = requestToken;
+
+    void checkCartAvailability(buildCartAvailabilityRequest(lines))
+      .then((result) => {
+        if (cancelled) return;
+        const nextState: CartAvailabilityUiState =
+          result.status === "valid" || result.status === "invalid"
+            ? { status: result.status, lines: result.lines }
+            : result.status === "signIn"
+              ? { status: "signIn", error: result.error }
+              : { status: "unavailable", error: result.error };
+        setAvailability({ lines: requestLines, token, state: nextState });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setAvailability({
+          lines: requestLines,
+          token,
+          state: {
+            status: "unavailable",
+            error: CART_AVAILABILITY_ERRORS.unavailable,
+          },
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, lines, requestToken]);
+
+  const currentAvailability: CartAvailabilityUiState =
+    !hydrated || lines.length === 0
+      ? { status: "idle" }
+      : availability.lines === lines && availability.token === requestToken
+        ? availability.state
+        : { status: "checking" };
 
   if (!hydrated) {
     return (
@@ -222,7 +340,15 @@ export function CartView() {
     <div className="mt-10 grid gap-6 lg:grid-cols-[1fr_340px]">
       <div className="space-y-4">
         {lines.map((line, index) => (
-          <CartLineCard key={cartLineKey(line)} line={line} index={index} />
+          <CartLineCard
+            key={cartLineKey(line)}
+            line={line}
+            index={index}
+            availabilityError={cartLineAvailabilityError(
+              currentAvailability,
+              index,
+            )}
+          />
         ))}
       </div>
 
@@ -246,9 +372,14 @@ export function CartView() {
           </div>
         </dl>
         <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
-          Totals use each item&apos;s selected dates (inclusive) and quantity.
-          Availability is checked before your booking is submitted.
+          Totals use each line&apos;s selected dates (inclusive) and quantity.
+          Availability is validated against current availability for your
+          whole selection.
         </p>
+        <CartAvailabilityPanel
+          state={currentAvailability}
+          onRetry={() => setRequestToken((count) => count + 1)}
+        />
         <Link
           href="/equipment"
           className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted"

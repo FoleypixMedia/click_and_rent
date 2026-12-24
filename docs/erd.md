@@ -90,7 +90,12 @@ erDiagram
   physical condition/count. Date-specific availability comes from
   `equipment_availability(p_equipment_id, p_reserved_from, p_reserved_to)`,
   which returns `{ available, total }` (a `total` of all registered units,
-  matching `equipment_unit_counts`).
+  matching `equipment_unit_counts`). A whole cart selection for one model is
+  checked with `equipment_selection_availability(p_equipment_id, p_lines)`,
+  which returns per-line available counts plus `feasible` — whether every
+  requested quantity slot can be assigned a distinct available unit across all
+  lines' windows. A booking still needs to hold those units to make the check
+  binding.
 - **A booking cannot hold the same active unit twice** (partial unique index
   on source + unit for active statuses). Re-holding after a terminal status is
   allowed.
@@ -105,14 +110,15 @@ erDiagram
 | Function | Callable by | Purpose |
 | --- | --- | --- |
 | `equipment_availability(uuid, timestamptz, timestamptz)` | `authenticated`, `service_role` | Customer-safe aggregate `{ available, total }` for a window. |
+| `equipment_selection_availability(uuid, jsonb)` | `authenticated`, `service_role` | Customer-safe per-line `{ available }` counts, `total`, and whole-selection `feasible` flag for cart validation. |
 | `hold_equipment_units(uuid, integer, timestamptz, timestamptz, timestamptz, text, uuid)` | `service_role` | Allocate N units and create held reservations. |
 | `confirm_equipment_reservations(text, uuid)` | `service_role` | Confirm a booking's holds (idempotent; fails if any hold expired or status disallows). |
 | `release_equipment_reservations(text, uuid, text)` | `service_role` | Mark a booking's active rows `released` or `cancelled`; `out` rows can only be released. |
 
 `equipment_reservations` has RLS enabled. Authenticated admins can select rows;
-customers have no row access and only see aggregate availability through the
-security-definer RPC. `anon` has no access. There are no direct insert/update/
-delete policies; all writes go through the service-role RPCs.
+customers have no row access and only see aggregate availability/feasibility
+through the security-definer RPCs. `anon` has no access. There are no direct
+insert/update/delete policies; all writes go through the service-role RPCs.
 
 ## Revised ERD target (deferred pieces)
 

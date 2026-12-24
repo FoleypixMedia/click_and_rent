@@ -31,8 +31,8 @@ so concurrent holds could double-book a unit.
 - Put writes behind service-role RPCs (`hold_equipment_units`,
   `confirm_equipment_reservations`, `release_equipment_reservations`) and
   expose customer-safe aggregate counts only through
-  `equipment_availability`. RLS lets admins read reservation rows and denies
-  customers row access.
+  `equipment_availability` and `equipment_selection_availability`. RLS lets
+  admins read reservation rows and denies customers row access.
 
 ## Consequences
 - Overlap protection holds even for direct SQL/service-role writes and
@@ -46,7 +46,10 @@ so concurrent holds could double-book a unit.
   belongs to the future booking/rental flow. `out` still participates in
   exclusion and availability, and can only be released, not cancelled.
 - Booking quantity lines must allocate units equal to their quantity when
-  that flow is built.
+  that flow is built. Read-only availability results (including whole-cart
+  feasibility from `equipment_selection_availability`) are advisory until the
+  booking flow holds the units; the exclusion constraint and hold RPC remain
+  the source of truth at write time.
 
 ## Alternatives considered
 - **Separate allocation tables per booking type:** rejected — overlap across
