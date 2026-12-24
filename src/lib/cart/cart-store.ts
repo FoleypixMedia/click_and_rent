@@ -105,6 +105,3 @@ export function removeFromCart(key: string): void {
   writeCart(removeCartLine(getCartSnapshot(), key));
 }
 
-export function clearCart(): void {
-  writeCart([]);
-}

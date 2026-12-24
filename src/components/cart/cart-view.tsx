@@ -3,12 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { BagIcon } from "@/components/bag-icon";
 import { useCart } from "@/components/cart/use-cart";
 import { FieldError } from "@/components/feedback/field-error";
 import { Skeleton } from "@/components/feedback/skeleton";
 import {
   CART_LINE_ERRORS,
-  MAX_CART_LINE_QUANTITY,
   cartLineKey,
   lineTotal,
   rentalDays,
@@ -17,25 +17,6 @@ import {
 } from "@/lib/cart/cart";
 import { formatSelectedDates } from "@/lib/equipment/availability";
 import { formatCurrency } from "@/lib/equipment/format";
-
-function BagIcon({ className = "size-5" }: { className?: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <path d="M6 2 4 6v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6l-2-4Z" />
-      <path d="M4 6h16" />
-      <path d="M16 10a4 4 0 0 1-8 0" />
-    </svg>
-  );
-}
 
 function TrashIcon() {
   return (
@@ -101,7 +82,7 @@ function CartLineCard({
             />
           ) : (
             <span className="flex h-full items-center justify-center text-muted-foreground">
-              <BagIcon />
+              <BagIcon className="size-5" />
             </span>
           )}
         </Link>
@@ -156,7 +137,7 @@ function CartLineCard({
                   id={`cart-quantity-${index}`}
                   type="number"
                   min={1}
-                  max={MAX_CART_LINE_QUANTITY}
+                  max={line.maxQuantity}
                   step={1}
                   value={line.quantity}
                   aria-invalid={quantityError ? true : undefined}
@@ -167,7 +148,7 @@ function CartLineCard({
                 <button
                   type="button"
                   onClick={() => changeQuantity(line.quantity + 1)}
-                  disabled={line.quantity >= MAX_CART_LINE_QUANTITY}
+                  disabled={line.quantity >= line.maxQuantity}
                   aria-label={`Increase quantity for ${line.name}`}
                   className="grid size-9 place-items-center rounded-lg border border-border text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
                 >

@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { fetchEquipmentAvailability } from "@/app/equipment/[id]/availability-action";
+import { BagIcon } from "@/components/bag-icon";
 import { useCart } from "@/components/cart/use-cart";
 import { FieldError } from "@/components/feedback/field-error";
 import { Skeleton } from "@/components/feedback/skeleton";
@@ -13,6 +14,7 @@ import {
   parseAvailabilityDates,
   type AvailabilityUiState,
 } from "@/lib/equipment/availability";
+import { MAX_CART_LINE_QUANTITY } from "@/lib/cart/cart";
 import { formatCurrency } from "@/lib/equipment/format";
 import type { EquipmentSpecification } from "@/lib/equipment/specifications";
 
@@ -44,25 +46,6 @@ function ChevronLeftIcon() {
       className="size-4"
     >
       <path d="m15 18-6-6 6-6" />
-    </svg>
-  );
-}
-
-function BagIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-4"
-    >
-      <path d="M6 2 4 6v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6l-2-4Z" />
-      <path d="M4 6h16" />
-      <path d="M16 10a4 4 0 0 1-8 0" />
     </svg>
   );
 }
@@ -192,6 +175,10 @@ export function EquipmentDetail({
         startDate,
         endDate,
         quantity,
+        maxQuantity: Math.min(
+          availabilityState.counts.available,
+          MAX_CART_LINE_QUANTITY,
+        ),
       },
       { maxQuantity: availabilityState.counts.available, minDate },
     );

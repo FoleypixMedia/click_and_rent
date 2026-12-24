@@ -15,7 +15,7 @@ export default function CartPage() {
 
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-6 py-12">
         <p className="text-[11px] font-semibold tracking-[0.22em] text-muted-foreground uppercase">
-          Booking
+          Rental
         </p>
         <h1 className="mt-3 font-display text-4xl leading-none font-bold tracking-[-0.01em] uppercase sm:text-5xl">
           Your Cart

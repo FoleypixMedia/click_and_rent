@@ -3,7 +3,6 @@
 import { useSyncExternalStore } from "react";
 import {
   addToCart,
-  clearCart,
   getCartHydratedSnapshot,
   getCartSnapshot,
   getServerCartHydratedSnapshot,
@@ -36,6 +35,5 @@ export function useCart() {
     addLine: addToCart,
     updateQuantity: updateCartQuantity,
     removeLine: removeFromCart,
-    clear: clearCart,
   };
 }

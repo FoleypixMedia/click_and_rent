@@ -269,6 +269,9 @@ export function describeAvailability({
     statusLabel: "Status",
     statusValue: formatAvailabilityCounts(unitCounts.available, unitCounts.total),
   };
+  const chooseDatesButtonTitle = hasAvailableUnits
+    ? "Choose rental dates to add to cart"
+    : "Out of stock";
 
   if (state.status === "idle") {
     return {
@@ -277,9 +280,7 @@ export function describeAvailability({
       messageIsError: false,
       showSignInLink: false,
       markDatesInvalid: false,
-      buttonTitle: hasAvailableUnits
-        ? "Choose rental dates to add to cart"
-        : "Out of stock",
+      buttonTitle: chooseDatesButtonTitle,
     };
   }
 
@@ -294,9 +295,7 @@ export function describeAvailability({
       messageIsError: false,
       showSignInLink: false,
       markDatesInvalid: false,
-      buttonTitle: hasAvailableUnits
-        ? "Choose rental dates to add to cart"
-        : "Out of stock",
+      buttonTitle: chooseDatesButtonTitle,
     };
   }
 

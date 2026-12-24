@@ -1,26 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { BagIcon } from "@/components/bag-icon";
 import { useCart } from "@/components/cart/use-cart";
-
-function BagIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-4"
-    >
-      <path d="M6 2 4 6v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6l-2-4Z" />
-      <path d="M4 6h16" />
-      <path d="M16 10a4 4 0 0 1-8 0" />
-    </svg>
-  );
-}
 
 export function CartLink() {
   const { lines, hydrated } = useCart();

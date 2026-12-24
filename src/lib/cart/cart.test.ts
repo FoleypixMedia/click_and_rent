@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CART_LINE_ERRORS,
+  MAX_CART_LINE_QUANTITY,
   addCartLine,
   cartLineKey,
   cartTotal,
@@ -27,6 +28,7 @@ function line(overrides: Partial<CartLine> = {}): CartLine {
     startDate: "2030-01-10",
     endDate: "2030-01-12",
     quantity: 1,
+    maxQuantity: MAX_CART_LINE_QUANTITY,
     ...overrides,
   };
 }
@@ -109,7 +111,9 @@ describe("validateCartLine", () => {
       }),
     ).toEqual({
       ok: false,
-      errors: { quantity: quantityUnavailableError(2) },
+      errors: {
+        quantity: "Only 2 units are available for the selected dates.",
+      },
     });
     expect(
       validateCartLine(line({ quantity: 1 }), {
@@ -118,7 +122,18 @@ describe("validateCartLine", () => {
       }),
     ).toEqual({
       ok: false,
-      errors: { quantity: quantityUnavailableError(0) },
+      errors: {
+        quantity: "This equipment is unavailable for the selected dates.",
+      },
+    });
+  });
+
+  it("rejects a missing or malformed availability cap", () => {
+    expect(
+      validateCartLine(line({ maxQuantity: -1 }), { minDate: MIN_DATE }),
+    ).toEqual({
+      ok: false,
+      errors: { quantity: CART_LINE_ERRORS.quantityInvalid },
     });
   });
 
@@ -196,9 +211,22 @@ describe("addCartLine", () => {
     });
     expect(overCap).toEqual({
       ok: false,
-      error: quantityUnavailableError(2),
-      errors: { quantity: quantityUnavailableError(2) },
+      error: "Only 2 units are available for the selected dates.",
+      errors: {
+        quantity: "Only 2 units are available for the selected dates.",
+      },
     });
+  });
+
+  it("records the availability cap on the stored line", () => {
+    const result = addCartLine([], line(), {
+      minDate: MIN_DATE,
+      maxQuantity: 2,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.lines[0]?.maxQuantity).toBe(2);
   });
 
   it("keeps the same equipment as separate lines for different dates", () => {
@@ -222,8 +250,10 @@ describe("addCartLine", () => {
     });
     expect(result).toEqual({
       ok: false,
-      error: CART_LINE_ERRORS.quantityInvalid,
-      errors: { quantity: CART_LINE_ERRORS.quantityInvalid },
+      error: "Quantity must be a whole number between 1 and 99.",
+      errors: {
+        quantity: "Quantity must be a whole number between 1 and 99.",
+      },
     });
   });
 });
@@ -251,6 +281,17 @@ describe("setCartLineQuantity and removeCartLine", () => {
       ok: false,
       error: CART_LINE_ERRORS.lineMissing,
     });
+  });
+
+  it("refuses to raise a line above its recorded availability cap", () => {
+    const capped = [line({ maxQuantity: 2, quantity: 1 })];
+    expect(setCartLineQuantity(capped, cartLineKey(capped[0]), 3)).toEqual({
+      ok: false,
+      error: quantityUnavailableError(2),
+    });
+    expect(setCartLineQuantity(capped, cartLineKey(capped[0]), 2).ok).toBe(
+      true,
+    );
   });
 
   it("removes a line by key", () => {
@@ -283,12 +324,14 @@ describe("parseStoredCart and serializeCart", () => {
       { ...valid, pricePerDay: -1 },
       { ...valid, quantity: 0 },
       { ...valid, quantity: 1.5 },
+      { ...valid, maxQuantity: 0 },
       { ...valid, startDate: "2030-02-30" },
       { ...valid, startDate: "2030-01-12", endDate: "2030-01-10" },
+      { ...valid, startDate: "2029-12-31", endDate: "2030-01-02" },
       null,
       "nope",
     ]);
 
-    expect(parseStoredCart(raw)).toEqual([valid]);
+    expect(parseStoredCart(raw, MIN_DATE)).toEqual([valid]);
   });
 });
