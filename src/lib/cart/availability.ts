@@ -1,11 +1,11 @@
 /**
- * Cart availability check: shared types, server input parsing, overlap-aware
- * query planning, and UI copy.
+ * Cart availability check: shared types, server input parsing, RPC response
+ * validation, and UI copy.
  *
  * A cart selection is only a set of equipment/dates/quantity lines until the
- * booking flow persists it. This module keeps the pure logic behind the
- * server action (which calls `equipment_availability` and never trusts browser
- * state) separate from the UI that renders its results.
+ * booking flow persists it. The server action validates the full selection
+ * with `equipment_selection_availability` and never trusts browser state; this
+ * module keeps the pure contracts separate from that I/O.
  */
 import {
   AVAILABILITY_CHECK_ERRORS,
@@ -14,9 +14,10 @@ import {
 } from "@/lib/equipment/availability";
 import {
   CART_LINE_ERRORS,
-  MAX_CART_LINE_QUANTITY,
+  isValidCartLineQuantity,
   type CartLine,
 } from "@/lib/cart/cart";
+import { isUuid } from "@/lib/validation";
 
 export const MAX_CART_AVAILABILITY_LINES = 50;
 
@@ -24,11 +25,10 @@ export const CART_AVAILABILITY_ERRORS = {
   signIn: "Sign in to check availability for your cart.",
   unavailable: AVAILABILITY_CHECK_ERRORS.unavailable,
   invalidRequest: "Could not check availability. Please try again.",
-  tooManyLines: "Your cart has too many items to check availability at once.",
+  tooManyLines: "Your cart has too many lines to check availability at once.",
+  jointSelectionUnavailable:
+    "This equipment cannot be booked for all selected dates and quantities together. Adjust your dates or quantities.",
 } as const;
-
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type CartAvailabilityLineInput = {
   equipmentId: string;
@@ -56,8 +56,6 @@ export type ParsedCartAvailabilityLine =
       ok: true;
       index: number;
       equipmentId: string;
-      startDate: string;
-      endDate: string;
       /** Inclusive start of the selected dates, as a Manila midnight timestamp. */
       from: string;
       /** Exclusive end (the Manila midnight after the selected end date). */
@@ -70,29 +68,10 @@ export type ParsedCartAvailabilityInput =
   | { ok: true; lines: ParsedCartAvailabilityLine[] }
   | { ok: false; error: string };
 
-export type CartAvailabilityLineWindow = {
-  index: number;
-  equipmentId: string;
-  from: string;
-  to: string;
-  quantity: number;
-};
-
-export type CartAvailabilityQuery = {
-  key: string;
-  equipmentId: string;
-  from: string;
-  to: string;
-};
-
-export type CartAvailabilityPlan = {
-  queries: CartAvailabilityQuery[];
-  lineQueries: Array<{ lineIndex: number; queryKey: string }>;
-  segmentChecks: Array<{
-    queryKey: string;
-    lineIndexes: number[];
-    demand: number;
-  }>;
+export type EquipmentSelectionAvailability = {
+  total: number;
+  feasible: boolean;
+  lines: Array<{ index: number; available: number }>;
 };
 
 export type CartAvailabilityUiState =
@@ -153,7 +132,7 @@ export function parseCartAvailabilityInput(
     const startDate = typeof record.startDate === "string" ? record.startDate : "";
     const endDate = typeof record.endDate === "string" ? record.endDate : "";
 
-    if (!UUID_PATTERN.test(equipmentId)) {
+    if (!isUuid(equipmentId)) {
       parsedLines.push({
         ok: false,
         index,
@@ -162,12 +141,7 @@ export function parseCartAvailabilityInput(
       continue;
     }
 
-    if (
-      typeof quantity !== "number" ||
-      !Number.isInteger(quantity) ||
-      quantity < 1 ||
-      quantity > MAX_CART_LINE_QUANTITY
-    ) {
+    if (!isValidCartLineQuantity(quantity)) {
       parsedLines.push({
         ok: false,
         index,
@@ -186,8 +160,6 @@ export function parseCartAvailabilityInput(
       ok: true,
       index,
       equipmentId,
-      startDate,
-      endDate,
       from: range.from,
       to: range.to,
       quantity,
@@ -214,94 +186,68 @@ export function buildCartAvailabilityRequest(
   };
 }
 
-function windowKey(equipmentId: string, from: string, to: string): string {
-  return `${equipmentId}|${from}|${to}`;
-}
-
 /**
- * Plans the aggregate availability RPC queries for a selection.
- *
- * Besides one query per line window, overlapping lines for the same equipment
- * get a query for each elementary date segment they share. That segment's
- * combined demand is checked against current inventory, so two overlapping
- * lines cannot each pass while together exceeding stock.
+ * Validates the aggregate payload returned by
+ * `equipment_selection_availability` before trusting it in per-line output.
  */
-export function planCartAvailability(
-  lines: ReadonlyArray<CartAvailabilityLineWindow>,
-): CartAvailabilityPlan {
-  const queries: CartAvailabilityQuery[] = [];
-  const queryKeys = new Set<string>();
+export function parseEquipmentSelectionAvailability(
+  data: unknown,
+  expectedLineIndexes: ReadonlyArray<number>,
+): EquipmentSelectionAvailability | null {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
 
-  function ensureQuery(equipmentId: string, from: string, to: string): string {
-    const key = windowKey(equipmentId, from, to);
-    if (!queryKeys.has(key)) {
-      queryKeys.add(key);
-      queries.push({ key, equipmentId, from, to });
-    }
-    return key;
+  const record = data as {
+    total?: unknown;
+    feasible?: unknown;
+    lines?: unknown;
+  };
+  if (
+    typeof record.total !== "number" ||
+    !Number.isInteger(record.total) ||
+    record.total < 0 ||
+    typeof record.feasible !== "boolean" ||
+    !Array.isArray(record.lines)
+  ) {
+    return null;
   }
 
-  const lineQueries: CartAvailabilityPlan["lineQueries"] = [];
-  const segmentChecks: CartAvailabilityPlan["segmentChecks"] = [];
-  const groups = new Map<string, CartAvailabilityLineWindow[]>();
-
-  for (const line of lines) {
-    const group = groups.get(line.equipmentId);
-    if (group) {
-      group.push(line);
-    } else {
-      groups.set(line.equipmentId, [line]);
-    }
+  const expected = new Set(expectedLineIndexes);
+  if (
+    expected.size !== expectedLineIndexes.length ||
+    record.lines.length !== expected.size
+  ) {
+    return null;
   }
 
-  for (const [equipmentId, group] of groups) {
-    for (const line of group) {
-      const queryKey = ensureQuery(equipmentId, line.from, line.to);
-      lineQueries.push({ lineIndex: line.index, queryKey });
+  const lines: EquipmentSelectionAvailability["lines"] = [];
+  const seen = new Set<number>();
+
+  for (const entry of record.lines) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      return null;
     }
 
-    const spans = group.map((line) => ({
-      line,
-      fromMs: Date.parse(line.from),
-      toMs: Date.parse(line.to),
-    }));
-    const boundaries = Array.from(
-      new Set(spans.flatMap((span) => [span.fromMs, span.toMs])),
-    ).sort((a, b) => a - b);
-
-    for (let index = 0; index < boundaries.length - 1; index += 1) {
-      const start = boundaries[index];
-      const end = boundaries[index + 1];
-      if (start === undefined || end === undefined || end <= start) continue;
-
-      const covering = spans.filter(
-        (span) => span.fromMs <= start && end <= span.toMs,
-      );
-      // A single covering line is already checked over its whole window,
-      // which is at least as constrained as any sub-segment of it.
-      if (covering.length <= 1) continue;
-
-      const from = new Date(start).toISOString();
-      const to = new Date(end).toISOString();
-      const queryKey = ensureQuery(equipmentId, from, to);
-      segmentChecks.push({
-        queryKey,
-        lineIndexes: covering.map((span) => span.line.index),
-        demand: covering.reduce((sum, span) => sum + span.line.quantity, 0),
-      });
+    const line = entry as { index?: unknown; available?: unknown };
+    if (
+      typeof line.index !== "number" ||
+      !Number.isInteger(line.index) ||
+      !expected.has(line.index) ||
+      seen.has(line.index) ||
+      typeof line.available !== "number" ||
+      !Number.isInteger(line.available) ||
+      line.available < 0 ||
+      line.available > record.total
+    ) {
+      return null;
     }
+
+    seen.add(line.index);
+    lines.push({ index: line.index, available: line.available });
   }
 
-  return { queries, lineQueries, segmentChecks };
-}
-
-export function overlapQuantityUnavailableError(available: number): string {
-  if (available <= 0) {
-    return "This equipment is unavailable for the selected dates.";
-  }
-  return available === 1
-    ? "Only 1 unit is available across the overlapping dates in your cart."
-    : `Only ${available} units are available across the overlapping dates in your cart.`;
+  return seen.size === expected.size
+    ? { total: record.total, feasible: record.feasible, lines }
+    : null;
 }
 
 export function describeCartAvailability(
@@ -312,7 +258,7 @@ export function describeCartAvailability(
       return {
         tone: "neutral",
         title: "Availability",
-        message: "Choose items in your cart to check availability.",
+        message: "Choose equipment in your cart to check availability.",
         showSignInLink: false,
         showRetry: false,
       };
@@ -320,7 +266,7 @@ export function describeCartAvailability(
       return {
         tone: "checking",
         title: "Checking availability",
-        message: "Validating your dates and quantities with current inventory.",
+        message: "Validating your dates and quantities against current availability.",
         showSignInLink: false,
         showRetry: false,
       };
@@ -329,7 +275,7 @@ export function describeCartAvailability(
         tone: "positive",
         title: "Selection can be booked",
         message:
-          "All items are available for your selected dates and quantities.",
+          "All selected equipment is available for your dates and quantities.",
         showSignInLink: false,
         showRetry: false,
       };
@@ -338,7 +284,7 @@ export function describeCartAvailability(
       return {
         tone: "negative",
         title: "Selection cannot be booked",
-        message: `${failed} ${failed === 1 ? "item" : "items"} cannot be booked for the selected dates. Review the item details and adjust your cart.`,
+        message: `${failed} cart ${failed === 1 ? "line" : "lines"} cannot be booked for the selected dates. Review the equipment and adjust your cart.`,
         showSignInLink: false,
         showRetry: false,
       };

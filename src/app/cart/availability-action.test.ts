@@ -6,6 +6,7 @@ const {
   mockFrom,
   mockSelect,
   mockIn,
+  mockEq,
   mockRpc,
 } = vi.hoisted(() => ({
   mockCreateClient: vi.fn(),
@@ -13,6 +14,7 @@ const {
   mockFrom: vi.fn(),
   mockSelect: vi.fn(),
   mockIn: vi.fn(),
+  mockEq: vi.fn(),
   mockRpc: vi.fn(),
 }));
 
@@ -41,8 +43,23 @@ function requestLine(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function rpcOk(available: number, total = 4) {
-  return { data: { available, total }, error: null };
+type RpcArgs = {
+  p_equipment_id: string;
+  p_lines: Array<{ line_index: number }>;
+};
+
+function rpcSelection(
+  lines: Array<{ index: number; available: number }>,
+  options: { total?: number; feasible?: boolean } = {},
+) {
+  return {
+    data: {
+      total: options.total ?? 4,
+      feasible: options.feasible ?? true,
+      lines,
+    },
+    error: null,
+  };
 }
 
 describe("checkCartAvailability", () => {
@@ -60,14 +77,27 @@ describe("checkCartAvailability", () => {
     });
     mockFrom.mockReturnValue({ select: mockSelect });
     mockSelect.mockReturnValue({ in: mockIn });
-    mockIn.mockResolvedValue({
+    mockIn.mockReturnValue({ eq: mockEq });
+    mockEq.mockResolvedValue({
       data: [{ id: EQUIPMENT_A }, { id: EQUIPMENT_B }],
       error: null,
     });
-    mockRpc.mockResolvedValue(rpcOk(2));
+    mockRpc.mockImplementation(
+      async (_name: string, args: RpcArgs) =>
+        rpcSelection(
+          args.p_lines.map((line) => ({
+            index: line.line_index,
+            available: 2,
+          })),
+        ),
+    );
   });
 
-  it("validates a signed-in line against current server availability", async () => {
+  it("validates a signed-in line against exact server availability", async () => {
+    mockRpc.mockResolvedValueOnce(
+      rpcSelection([{ index: 0, available: 2 }], { total: 4 }),
+    );
+
     const result = await checkCartAvailability({
       lines: [requestLine({ quantity: 2 })],
     });
@@ -79,16 +109,28 @@ describe("checkCartAvailability", () => {
     expect(mockFrom).toHaveBeenCalledWith("equipment");
     expect(mockSelect).toHaveBeenCalledWith("id");
     expect(mockIn).toHaveBeenCalledWith("id", [EQUIPMENT_A]);
+    expect(mockEq).toHaveBeenCalledWith("archived", false);
     expect(mockRpc).toHaveBeenCalledTimes(1);
-    expect(mockRpc).toHaveBeenCalledWith("equipment_availability", {
+    expect(mockRpc).toHaveBeenCalledWith("equipment_selection_availability", {
       p_equipment_id: EQUIPMENT_A,
-      p_reserved_from: "2030-01-09T16:00:00.000Z",
-      p_reserved_to: "2030-01-12T16:00:00.000Z",
+      p_lines: [
+        {
+          line_index: 0,
+          reserved_from: "2030-01-09T16:00:00.000Z",
+          reserved_to: "2030-01-12T16:00:00.000Z",
+          quantity: 2,
+        },
+      ],
     });
   });
 
-  it("rejects a line when its quantity exceeds available inventory", async () => {
-    mockRpc.mockResolvedValueOnce(rpcOk(1, 3));
+  it("rejects a line when its quantity exceeds available units", async () => {
+    mockRpc.mockResolvedValueOnce(
+      rpcSelection([{ index: 0, available: 1 }], {
+        total: 3,
+        feasible: false,
+      }),
+    );
 
     const result = await checkCartAvailability({
       lines: [requestLine({ quantity: 2 })],
@@ -105,8 +147,13 @@ describe("checkCartAvailability", () => {
     });
   });
 
-  it("rejects zero available inventory with the unavailable message", async () => {
-    mockRpc.mockResolvedValueOnce(rpcOk(0, 3));
+  it("rejects zero available units with the unavailable message", async () => {
+    mockRpc.mockResolvedValueOnce(
+      rpcSelection([{ index: 0, available: 0 }], {
+        total: 3,
+        feasible: false,
+      }),
+    );
 
     const result = await checkCartAvailability({
       lines: [requestLine()],
@@ -123,7 +170,7 @@ describe("checkCartAvailability", () => {
     });
   });
 
-  it("asks anonymous callers to sign in before checking inventory", async () => {
+  it("asks anonymous callers to sign in before checking availability", async () => {
     mockGetClaims.mockResolvedValue({
       data: { claims: null },
       error: null,
@@ -178,7 +225,9 @@ describe("checkCartAvailability", () => {
   });
 
   it("still checks valid lines when another line fails validation", async () => {
-    mockRpc.mockResolvedValueOnce(rpcOk(1, 4));
+    mockRpc.mockResolvedValueOnce(
+      rpcSelection([{ index: 1, available: 1 }], { feasible: false }),
+    );
 
     const result = await checkCartAvailability({
       lines: [
@@ -194,6 +243,17 @@ describe("checkCartAvailability", () => {
         {
           ok: false,
           error: "Only 1 unit is available for the selected dates.",
+        },
+      ],
+    });
+    expect(mockRpc).toHaveBeenCalledWith("equipment_selection_availability", {
+      p_equipment_id: EQUIPMENT_A,
+      p_lines: [
+        {
+          line_index: 1,
+          reserved_from: "2030-01-09T16:00:00.000Z",
+          reserved_to: "2030-01-12T16:00:00.000Z",
+          quantity: 2,
         },
       ],
     });
@@ -228,7 +288,7 @@ describe("checkCartAvailability", () => {
   });
 
   it("rejects equipment that is missing or archived", async () => {
-    mockIn.mockResolvedValue({ data: [{ id: EQUIPMENT_B }], error: null });
+    mockEq.mockResolvedValue({ data: [{ id: EQUIPMENT_B }], error: null });
 
     const result = await checkCartAvailability({
       lines: [requestLine()],
@@ -238,24 +298,78 @@ describe("checkCartAvailability", () => {
       status: "invalid",
       lines: [{ ok: false, error: CART_LINE_ERRORS.lineMissing }],
     });
+    expect(mockEq).toHaveBeenCalledWith("archived", false);
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
-  it("checks overlapping lines for the same equipment against overlap inventory", async () => {
-    mockIn.mockResolvedValueOnce({ data: [{ id: EQUIPMENT_A }], error: null });
-    mockRpc.mockImplementation(
-      async (
-        _name: string,
-        args: { p_reserved_from: string; p_reserved_to: string },
-      ) => {
-        if (
-          args.p_reserved_from === "2030-01-10T16:00:00.000Z" &&
-          args.p_reserved_to === "2030-01-12T16:00:00.000Z"
-        ) {
-          return rpcOk(3, 5);
-        }
-        return rpcOk(4, 5);
-      },
+  it("flags overlapping lines that only share the same physical unit", async () => {
+    mockRpc.mockResolvedValueOnce(
+      rpcSelection(
+        [
+          { index: 0, available: 1 },
+          { index: 1, available: 1 },
+        ],
+        { total: 2, feasible: false },
+      ),
+    );
+
+    const result = await checkCartAvailability({
+      lines: [
+        requestLine({
+          startDate: "2030-01-10",
+          endDate: "2030-01-12",
+          quantity: 1,
+        }),
+        requestLine({
+          startDate: "2030-01-11",
+          endDate: "2030-01-13",
+          quantity: 1,
+        }),
+      ],
+    });
+
+    expect(result).toEqual({
+      status: "invalid",
+      lines: [
+        {
+          ok: false,
+          error: CART_AVAILABILITY_ERRORS.jointSelectionUnavailable,
+        },
+        {
+          ok: false,
+          error: CART_AVAILABILITY_ERRORS.jointSelectionUnavailable,
+        },
+      ],
+    });
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(mockRpc).toHaveBeenCalledWith("equipment_selection_availability", {
+      p_equipment_id: EQUIPMENT_A,
+      p_lines: [
+        {
+          line_index: 0,
+          reserved_from: "2030-01-09T16:00:00.000Z",
+          reserved_to: "2030-01-12T16:00:00.000Z",
+          quantity: 1,
+        },
+        {
+          line_index: 1,
+          reserved_from: "2030-01-10T16:00:00.000Z",
+          reserved_to: "2030-01-13T16:00:00.000Z",
+          quantity: 1,
+        },
+      ],
+    });
+  });
+
+  it("accepts overlapping lines when a distinct-unit assignment exists", async () => {
+    mockRpc.mockResolvedValueOnce(
+      rpcSelection(
+        [
+          { index: 0, available: 2 },
+          { index: 1, available: 2 },
+        ],
+        { total: 3, feasible: true },
+      ),
     );
 
     const result = await checkCartAvailability({
@@ -268,7 +382,38 @@ describe("checkCartAvailability", () => {
         requestLine({
           startDate: "2030-01-11",
           endDate: "2030-01-13",
-          quantity: 2,
+          quantity: 1,
+        }),
+      ],
+    });
+
+    expect(result).toEqual({
+      status: "valid",
+      lines: [
+        { ok: true, available: 2, total: 3 },
+        { ok: true, available: 2, total: 3 },
+      ],
+    });
+  });
+
+  it("keeps passable lines reported when another line is short in the same group", async () => {
+    mockRpc.mockResolvedValueOnce(
+      rpcSelection(
+        [
+          { index: 0, available: 1 },
+          { index: 1, available: 1 },
+        ],
+        { total: 4, feasible: false },
+      ),
+    );
+
+    const result = await checkCartAvailability({
+      lines: [
+        requestLine({ quantity: 3 }),
+        requestLine({
+          startDate: "2030-01-11",
+          endDate: "2030-01-13",
+          quantity: 1,
         }),
       ],
     });
@@ -278,35 +423,26 @@ describe("checkCartAvailability", () => {
       lines: [
         {
           ok: false,
-          error:
-            "Only 3 units are available across the overlapping dates in your cart.",
+          error: "Only 1 unit is available for the selected dates.",
         },
-        {
-          ok: false,
-          error:
-            "Only 3 units are available across the overlapping dates in your cart.",
-        },
+        { ok: true, available: 1, total: 4 },
       ],
-    });
-    expect(mockRpc).toHaveBeenCalledWith("equipment_availability", {
-      p_equipment_id: EQUIPMENT_A,
-      p_reserved_from: "2030-01-10T16:00:00.000Z",
-      p_reserved_to: "2030-01-12T16:00:00.000Z",
     });
   });
 
-  it("accepts overlapping lines when combined demand fits inventory", async () => {
-    mockIn.mockResolvedValueOnce({ data: [{ id: EQUIPMENT_A }], error: null });
-    mockRpc.mockResolvedValue(rpcOk(4, 5));
+  it("groups lines by equipment and calls the RPC once per equipment", async () => {
+    mockRpc.mockImplementation(async (_name: string, args: RpcArgs) => {
+      if (args.p_equipment_id === EQUIPMENT_A) {
+        return rpcSelection([{ index: 0, available: 2 }], { total: 4 });
+      }
+      return rpcSelection([{ index: 1, available: 3 }], { total: 3 });
+    });
 
     const result = await checkCartAvailability({
       lines: [
+        requestLine({ equipmentId: EQUIPMENT_A, quantity: 2 }),
         requestLine({
-          startDate: "2030-01-10",
-          endDate: "2030-01-12",
-          quantity: 2,
-        }),
-        requestLine({
+          equipmentId: EQUIPMENT_B,
           startDate: "2030-01-11",
           endDate: "2030-01-13",
           quantity: 2,
@@ -317,49 +453,43 @@ describe("checkCartAvailability", () => {
     expect(result).toEqual({
       status: "valid",
       lines: [
-        { ok: true, available: 4, total: 5 },
-        { ok: true, available: 4, total: 5 },
-      ],
-    });
-  });
-
-  it("checks adjacent lines for the same equipment independently", async () => {
-    mockIn.mockResolvedValueOnce({ data: [{ id: EQUIPMENT_A }], error: null });
-    mockRpc.mockResolvedValue(rpcOk(1, 1));
-
-    const result = await checkCartAvailability({
-      lines: [
-        requestLine({
-          startDate: "2030-01-10",
-          endDate: "2030-01-12",
-          quantity: 1,
-        }),
-        requestLine({
-          startDate: "2030-01-13",
-          endDate: "2030-01-14",
-          quantity: 1,
-        }),
-      ],
-    });
-
-    expect(result).toEqual({
-      status: "valid",
-      lines: [
-        { ok: true, available: 1, total: 1 },
-        { ok: true, available: 1, total: 1 },
+        { ok: true, available: 2, total: 4 },
+        { ok: true, available: 3, total: 3 },
       ],
     });
     expect(mockRpc).toHaveBeenCalledTimes(2);
+    expect(mockRpc).toHaveBeenCalledWith("equipment_selection_availability", {
+      p_equipment_id: EQUIPMENT_A,
+      p_lines: [
+        {
+          line_index: 0,
+          reserved_from: "2030-01-09T16:00:00.000Z",
+          reserved_to: "2030-01-12T16:00:00.000Z",
+          quantity: 2,
+        },
+      ],
+    });
+    expect(mockRpc).toHaveBeenCalledWith("equipment_selection_availability", {
+      p_equipment_id: EQUIPMENT_B,
+      p_lines: [
+        {
+          line_index: 1,
+          reserved_from: "2030-01-10T16:00:00.000Z",
+          reserved_to: "2030-01-13T16:00:00.000Z",
+          quantity: 2,
+        },
+      ],
+    });
   });
 
-  it("reports partial line failures without hiding other results", async () => {
-    mockIn.mockResolvedValueOnce({
-      data: [{ id: EQUIPMENT_A }, { id: EQUIPMENT_B }],
-      error: null,
-    });
-    mockRpc.mockImplementation(
-      async (_name: string, args: { p_equipment_id: string }) =>
-        args.p_equipment_id === EQUIPMENT_A ? rpcOk(1, 4) : rpcOk(3, 4),
+  it("reports partial equipment failures without hiding other results", async () => {
+    mockRpc.mockImplementation(async (_name: string, args: RpcArgs) =>
+      args.p_equipment_id === EQUIPMENT_A
+        ? rpcSelection([{ index: 0, available: 1 }], {
+            total: 4,
+            feasible: false,
+          })
+        : rpcSelection([{ index: 1, available: 3 }], { total: 4 }),
     );
 
     const result = await checkCartAvailability({
@@ -372,18 +502,22 @@ describe("checkCartAvailability", () => {
     expect(result).toEqual({
       status: "invalid",
       lines: [
-        { ok: false, error: "Only 1 unit is available for the selected dates." },
+        {
+          ok: false,
+          error: "Only 1 unit is available for the selected dates.",
+        },
         { ok: true, available: 3, total: 4 },
       ],
     });
   });
 
-  it("maps permission failures during inventory checks to sign-in", async () => {
-    mockRpc.mockResolvedValue({
+  it("maps permission failures during selection checks to sign-in", async () => {
+    mockRpc.mockResolvedValueOnce({
       data: null,
       error: {
         code: "42501",
-        message: "permission denied for function equipment_availability",
+        message:
+          "permission denied for function equipment_selection_availability",
       },
     });
 
@@ -407,18 +541,23 @@ describe("checkCartAvailability", () => {
       error: CART_AVAILABILITY_ERRORS.unavailable,
     });
 
-    mockRpc.mockResolvedValueOnce({
-      data: { available: 5, total: 4 },
-      error: null,
-    });
-    expect(await checkCartAvailability({ lines: [requestLine()] })).toEqual({
-      status: "unavailable",
-      error: CART_AVAILABILITY_ERRORS.unavailable,
-    });
+    const malformed = [
+      { data: { total: 2, feasible: true, lines: [{ index: 0, available: 3 }] }, error: null },
+      { data: { total: 3, feasible: true, lines: [] }, error: null },
+      { data: { total: 3, feasible: "yes", lines: [{ index: 0, available: 1 }] }, error: null },
+      { data: null, error: null },
+    ];
+    for (const response of malformed) {
+      mockRpc.mockResolvedValueOnce(response);
+      expect(await checkCartAvailability({ lines: [requestLine()] })).toEqual({
+        status: "unavailable",
+        error: CART_AVAILABILITY_ERRORS.unavailable,
+      });
+    }
   });
 
   it("returns a generic error for equipment lookup failures", async () => {
-    mockIn.mockResolvedValueOnce({
+    mockEq.mockResolvedValueOnce({
       data: null,
       error: { code: "XX000", message: "boom" },
     });
@@ -430,9 +569,20 @@ describe("checkCartAvailability", () => {
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
-  it("returns a generic error when the Supabase client cannot be created", async () => {
+  it("returns a generic error when Supabase cannot be reached", async () => {
     mockCreateClient.mockRejectedValueOnce(new Error("missing env"));
+    expect(await checkCartAvailability({ lines: [requestLine()] })).toEqual({
+      status: "unavailable",
+      error: CART_AVAILABILITY_ERRORS.unavailable,
+    });
 
+    mockGetClaims.mockRejectedValueOnce(new Error("network"));
+    expect(await checkCartAvailability({ lines: [requestLine()] })).toEqual({
+      status: "unavailable",
+      error: CART_AVAILABILITY_ERRORS.unavailable,
+    });
+
+    mockRpc.mockRejectedValueOnce(new Error("network"));
     expect(await checkCartAvailability({ lines: [requestLine()] })).toEqual({
       status: "unavailable",
       error: CART_AVAILABILITY_ERRORS.unavailable,

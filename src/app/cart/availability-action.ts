@@ -4,48 +4,55 @@
  * Server-side validation of the whole booking cart selection.
  *
  * The browser sends only equipment ids, dates, and quantities. This action
- * parses them, confirms the caller is signed in, narrows to visible (not
- * archived) equipment, and asks the aggregate-only `equipment_availability`
- * RPC for every line window plus every shared segment of overlapping lines.
- * Customers never receive reservation rows.
+ * parses them, confirms the caller is signed in, narrows to visible
+ * (non-archived) equipment, groups lines by equipment, and delegates the exact
+ * unit-assignment check to the customer-safe
+ * `equipment_selection_availability` RPC. Customers never receive reservation
+ * rows.
  */
 import {
   CART_AVAILABILITY_ERRORS,
-  overlapQuantityUnavailableError,
   parseCartAvailabilityInput,
-  planCartAvailability,
-  type CartAvailabilityLineWindow,
-  type CartAvailabilityPlan,
+  parseEquipmentSelectionAvailability,
   type CartAvailabilityRequest,
   type CartAvailabilityResult,
   type CartLineAvailabilityResult,
   type ParsedCartAvailabilityLine,
 } from "@/lib/cart/availability";
 import { CART_LINE_ERRORS, quantityUnavailableError } from "@/lib/cart/cart";
-import {
-  parseAvailabilityCounts,
-  type AvailabilityCounts,
-} from "@/lib/equipment/availability";
+import { isRpcPermissionError } from "@/lib/supabase/rpc";
 import { createClient } from "@/lib/supabase/server";
 
 type AvailableLine = Extract<ParsedCartAvailabilityLine, { ok: true }>;
 
-type AvailabilityQueryOutcome =
-  | { ok: true; counts: AvailabilityCounts }
+type GroupOutcome =
+  | {
+      ok: true;
+      lines: AvailableLine[];
+      result: NonNullable<
+        ReturnType<typeof parseEquipmentSelectionAvailability>
+      >;
+    }
   | { ok: false; permission: boolean };
 
-function rpcErrorField(error: unknown, field: "code" | "message"): string {
-  if (error && typeof error === "object" && field in error) {
-    return String((error as Record<string, unknown>)[field] ?? "");
-  }
-  return "";
+function unavailableResult(): CartAvailabilityResult {
+  return {
+    status: "unavailable",
+    error: CART_AVAILABILITY_ERRORS.unavailable,
+  };
 }
 
-function isPermissionError(error: unknown): boolean {
-  return (
-    rpcErrorField(error, "code") === "42501" ||
-    rpcErrorField(error, "message").toLowerCase().includes("permission denied")
+function finishResults(
+  results: ReadonlyArray<CartLineAvailabilityResult | null>,
+): CartAvailabilityResult {
+  const lines = results.map(
+    (result): CartLineAvailabilityResult =>
+      result ?? { ok: false, error: CART_AVAILABILITY_ERRORS.unavailable },
   );
+  return {
+    status: lines.every((line) => line.ok) ? "valid" : "invalid",
+    lines,
+  };
 }
 
 export async function checkCartAvailability(
@@ -66,20 +73,14 @@ export async function checkCartAvailability(
 
   const pending = parsed.lines.filter((line): line is AvailableLine => line.ok);
   if (pending.length === 0) {
-    return {
-      status: "invalid",
-      lines: results as CartLineAvailabilityResult[],
-    };
+    return finishResults(results);
   }
 
   let supabase: Awaited<ReturnType<typeof createClient>>;
   try {
     supabase = await createClient();
   } catch {
-    return {
-      status: "unavailable",
-      error: CART_AVAILABILITY_ERRORS.unavailable,
-    };
+    return unavailableResult();
   }
 
   let hasSession = false;
@@ -87,10 +88,7 @@ export async function checkCartAvailability(
     const { data } = await supabase.auth.getClaims();
     hasSession = Boolean(data?.claims?.sub);
   } catch {
-    return {
-      status: "unavailable",
-      error: CART_AVAILABILITY_ERRORS.unavailable,
-    };
+    return unavailableResult();
   }
   if (!hasSession) {
     return { status: "signIn", error: CART_AVAILABILITY_ERRORS.signIn };
@@ -105,26 +103,16 @@ export async function checkCartAvailability(
     const { data, error } = await supabase
       .from("equipment")
       .select("id")
-      .in("id", equipmentIds);
-    if (error) {
-      return {
-        status: "unavailable",
-        error: CART_AVAILABILITY_ERRORS.unavailable,
-      };
-    }
+      .in("id", equipmentIds)
+      .eq("archived", false);
+    if (error) return unavailableResult();
     visibleEquipment = data;
   } catch {
-    return {
-      status: "unavailable",
-      error: CART_AVAILABILITY_ERRORS.unavailable,
-    };
+    return unavailableResult();
   }
 
   if (!Array.isArray(visibleEquipment)) {
-    return {
-      status: "unavailable",
-      error: CART_AVAILABILITY_ERRORS.unavailable,
-    };
+    return unavailableResult();
   }
 
   const visibleIds = new Set<string>();
@@ -138,7 +126,7 @@ export async function checkCartAvailability(
     }
   }
 
-  const planLines: CartAvailabilityLineWindow[] = [];
+  const groups = new Map<string, AvailableLine[]>();
   for (const line of pending) {
     if (!visibleIds.has(line.equipmentId)) {
       results[line.index] = {
@@ -147,111 +135,98 @@ export async function checkCartAvailability(
       };
       continue;
     }
-    planLines.push({
-      index: line.index,
-      equipmentId: line.equipmentId,
-      from: line.from,
-      to: line.to,
-      quantity: line.quantity,
-    });
+    const group = groups.get(line.equipmentId);
+    if (group) {
+      group.push(line);
+    } else {
+      groups.set(line.equipmentId, [line]);
+    }
   }
 
-  if (planLines.length === 0) {
-    return {
-      status: "invalid",
-      lines: results as CartLineAvailabilityResult[],
-    };
+  if (groups.size === 0) {
+    return finishResults(results);
   }
 
-  const plan: CartAvailabilityPlan = planCartAvailability(planLines);
-
-  let outcomes: AvailabilityQueryOutcome[];
+  let outcomes: GroupOutcome[];
   try {
     outcomes = await Promise.all(
-      plan.queries.map(async (query): Promise<AvailabilityQueryOutcome> => {
-        const { data, error } = await supabase.rpc("equipment_availability", {
-          p_equipment_id: query.equipmentId,
-          p_reserved_from: query.from,
-          p_reserved_to: query.to,
-        });
-        if (error) {
-          return { ok: false, permission: isPermissionError(error) };
-        }
-        const counts = parseAvailabilityCounts(data);
-        return counts
-          ? { ok: true, counts }
-          : { ok: false, permission: false };
-      }),
+      Array.from(groups.entries()).map(
+        async ([equipmentId, groupLines]): Promise<GroupOutcome> => {
+          const { data, error } = await supabase.rpc(
+            "equipment_selection_availability",
+            {
+              p_equipment_id: equipmentId,
+              p_lines: groupLines.map((line) => ({
+                line_index: line.index,
+                reserved_from: line.from,
+                reserved_to: line.to,
+                quantity: line.quantity,
+              })),
+            },
+          );
+          if (error) {
+            return { ok: false, permission: isRpcPermissionError(error) };
+          }
+          const parsedResult = parseEquipmentSelectionAvailability(
+            data,
+            groupLines.map((line) => line.index),
+          );
+          return parsedResult
+            ? { ok: true, lines: groupLines, result: parsedResult }
+            : { ok: false, permission: false };
+        },
+      ),
     );
   } catch {
-    return {
-      status: "unavailable",
-      error: CART_AVAILABILITY_ERRORS.unavailable,
-    };
+    return unavailableResult();
   }
 
   if (outcomes.some((outcome) => !outcome.ok && outcome.permission)) {
     return { status: "signIn", error: CART_AVAILABILITY_ERRORS.signIn };
   }
   if (outcomes.some((outcome) => !outcome.ok)) {
-    return {
-      status: "unavailable",
-      error: CART_AVAILABILITY_ERRORS.unavailable,
-    };
+    return unavailableResult();
   }
 
-  const countsByKey = new Map<string, AvailabilityCounts>();
-  plan.queries.forEach((query, index) => {
-    const outcome = outcomes[index];
-    if (outcome && outcome.ok) {
-      countsByKey.set(query.key, outcome.counts);
-    }
-  });
+  for (const outcome of outcomes) {
+    if (!outcome.ok) continue;
 
-  const linesByIndex = new Map<number, AvailableLine>();
-  for (const line of pending) linesByIndex.set(line.index, line);
+    const availableByIndex = new Map(
+      outcome.result.lines.map((line) => [line.index, line.available]),
+    );
+    const hasShortLine = outcome.lines.some(
+      (line) => (availableByIndex.get(line.index) ?? -1) < line.quantity,
+    );
 
-  for (const lineQuery of plan.lineQueries) {
-    const line = linesByIndex.get(lineQuery.lineIndex);
-    const counts = countsByKey.get(lineQuery.queryKey);
-    if (!line || !counts) {
-      return {
-        status: "unavailable",
-        error: CART_AVAILABILITY_ERRORS.unavailable,
-      };
-    }
+    for (const line of outcome.lines) {
+      const available = availableByIndex.get(line.index);
+      if (available === undefined) return unavailableResult();
 
-    results[line.index] =
-      line.quantity > counts.available
-        ? { ok: false, error: quantityUnavailableError(counts.available) }
-        : { ok: true, available: counts.available, total: counts.total };
-  }
-
-  for (const segment of plan.segmentChecks) {
-    const counts = countsByKey.get(segment.queryKey);
-    if (!counts) {
-      return {
-        status: "unavailable",
-        error: CART_AVAILABILITY_ERRORS.unavailable,
-      };
-    }
-    if (segment.demand <= counts.available) continue;
-
-    const message = overlapQuantityUnavailableError(counts.available);
-    for (const lineIndex of segment.lineIndexes) {
-      const existing = results[lineIndex];
-      if (existing && !existing.ok) continue;
-      results[lineIndex] = { ok: false, error: message };
+      if (available < line.quantity) {
+        results[line.index] = {
+          ok: false,
+          error: quantityUnavailableError(available),
+        };
+      } else if (outcome.result.feasible) {
+        results[line.index] = {
+          ok: true,
+          available,
+          total: outcome.result.total,
+        };
+      } else if (!hasShortLine) {
+        results[line.index] = {
+          ok: false,
+          error: CART_AVAILABILITY_ERRORS.jointSelectionUnavailable,
+        };
+      } else {
+        results[line.index] = {
+          ok: true,
+          available,
+          total: outcome.result.total,
+        };
+      }
     }
   }
 
-  const finalLines = results.map(
-    (result): CartLineAvailabilityResult =>
-      result ?? { ok: false, error: CART_AVAILABILITY_ERRORS.unavailable },
-  );
-
-  return {
-    status: finalLines.every((line) => line.ok) ? "valid" : "invalid",
-    lines: finalLines,
-  };
+  return finishResults(results);
 }

@@ -5,9 +5,8 @@ import {
   buildCartAvailabilityRequest,
   cartLineAvailabilityError,
   describeCartAvailability,
-  overlapQuantityUnavailableError,
   parseCartAvailabilityInput,
-  planCartAvailability,
+  parseEquipmentSelectionAvailability,
   type CartAvailabilityUiState,
 } from "@/lib/cart/availability";
 import {
@@ -18,7 +17,6 @@ import {
 
 const MIN_DATE = "2030-01-01";
 const EQUIPMENT_A = "1e000000-0000-4000-8000-000000000001";
-const EQUIPMENT_B = "1e000000-0000-4000-8000-000000000002";
 
 function cartLine(overrides: Partial<CartLine> = {}): CartLine {
   return {
@@ -58,8 +56,6 @@ describe("parseCartAvailabilityInput", () => {
           ok: true,
           index: 0,
           equipmentId: EQUIPMENT_A,
-          startDate: "2030-01-10",
-          endDate: "2030-01-12",
           from: "2030-01-09T16:00:00.000Z",
           to: "2030-01-12T16:00:00.000Z",
           quantity: 1,
@@ -176,182 +172,118 @@ describe("buildCartAvailabilityRequest", () => {
   });
 });
 
-describe("planCartAvailability", () => {
-  const windowA = {
-    index: 0,
-    equipmentId: EQUIPMENT_A,
-    from: "2030-01-09T16:00:00.000Z",
-    to: "2030-01-12T16:00:00.000Z",
-    quantity: 1,
-  };
-  const windowA2 = {
-    index: 1,
-    equipmentId: EQUIPMENT_A,
-    from: "2030-01-10T16:00:00.000Z",
-    to: "2030-01-13T16:00:00.000Z",
-    quantity: 2,
-  };
-  const windowB = {
-    index: 2,
-    equipmentId: EQUIPMENT_B,
-    from: "2030-01-09T16:00:00.000Z",
-    to: "2030-01-12T16:00:00.000Z",
-    quantity: 1,
-  };
-
-  it("checks each line window and adds overlapping-date checks for the same equipment", () => {
-    const plan = planCartAvailability([windowA, windowA2, windowB]);
-
-    expect(plan.queries).toEqual([
-      {
-        key: `${EQUIPMENT_A}|${windowA.from}|${windowA.to}`,
-        equipmentId: EQUIPMENT_A,
-        from: windowA.from,
-        to: windowA.to,
-      },
-      {
-        key: `${EQUIPMENT_A}|${windowA2.from}|${windowA2.to}`,
-        equipmentId: EQUIPMENT_A,
-        from: windowA2.from,
-        to: windowA2.to,
-      },
-      {
-        key: `${EQUIPMENT_A}|${windowA2.from}|${windowA.to}`,
-        equipmentId: EQUIPMENT_A,
-        from: windowA2.from,
-        to: windowA.to,
-      },
-      {
-        key: `${EQUIPMENT_B}|${windowB.from}|${windowB.to}`,
-        equipmentId: EQUIPMENT_B,
-        from: windowB.from,
-        to: windowB.to,
-      },
-    ]);
-
-    expect(plan.lineQueries).toEqual([
-      {
-        lineIndex: 0,
-        queryKey: `${EQUIPMENT_A}|${windowA.from}|${windowA.to}`,
-      },
-      {
-        lineIndex: 1,
-        queryKey: `${EQUIPMENT_A}|${windowA2.from}|${windowA2.to}`,
-      },
-      {
-        lineIndex: 2,
-        queryKey: `${EQUIPMENT_B}|${windowB.from}|${windowB.to}`,
-      },
-    ]);
-
-    expect(plan.segmentChecks).toEqual([
-      {
-        queryKey: `${EQUIPMENT_A}|${windowA2.from}|${windowA.to}`,
-        lineIndexes: [0, 1],
-        demand: 3,
-      },
-    ]);
-  });
-
-  it("deduplicates identical windows and sums their overlap demand", () => {
-    const duplicate = { ...windowA, index: 1, quantity: 2 };
-    const plan = planCartAvailability([windowA, duplicate]);
-
-    expect(plan.queries).toHaveLength(1);
-    expect(plan.lineQueries).toEqual([
-      {
-        lineIndex: 0,
-        queryKey: `${EQUIPMENT_A}|${windowA.from}|${windowA.to}`,
-      },
-      {
-        lineIndex: 1,
-        queryKey: `${EQUIPMENT_A}|${windowA.from}|${windowA.to}`,
-      },
-    ]);
-    expect(plan.segmentChecks).toEqual([
-      {
-        queryKey: `${EQUIPMENT_A}|${windowA.from}|${windowA.to}`,
-        lineIndexes: [0, 1],
-        demand: 3,
-      },
-    ]);
-  });
-
-  it("does not add overlap checks for adjacent or separate date ranges", () => {
-    const adjacent = {
-      index: 1,
-      equipmentId: EQUIPMENT_A,
-      from: windowA.to,
-      to: "2030-01-15T16:00:00.000Z",
-      quantity: 1,
-    };
-    const plan = planCartAvailability([windowA, adjacent]);
-
-    expect(plan.queries).toHaveLength(2);
-    expect(plan.segmentChecks).toEqual([]);
-  });
-
-  it("handles chained overlaps without merging unrelated gaps", () => {
-    const middle = {
-      index: 1,
-      equipmentId: EQUIPMENT_A,
-      from: "2030-01-10T16:00:00.000Z",
-      to: "2030-01-14T16:00:00.000Z",
-      quantity: 1,
-    };
-    const end = {
-      index: 2,
-      equipmentId: EQUIPMENT_A,
-      from: "2030-01-13T16:00:00.000Z",
-      to: "2030-01-16T16:00:00.000Z",
-      quantity: 1,
-    };
-    const plan = planCartAvailability([windowA, middle, end]);
-
-    expect(plan.queries).toHaveLength(5);
-    expect(plan.segmentChecks).toEqual([
-      {
-        queryKey: `${EQUIPMENT_A}|${middle.from}|${windowA.to}`,
-        lineIndexes: [0, 1],
-        demand: 2,
-      },
-      {
-        queryKey: `${EQUIPMENT_A}|${end.from}|${middle.to}`,
-        lineIndexes: [1, 2],
-        demand: 2,
-      },
-    ]);
-  });
-
-  it("returns an empty plan for no lines", () => {
-    expect(planCartAvailability([])).toEqual({
-      queries: [],
-      lineQueries: [],
-      segmentChecks: [],
+describe("parseEquipmentSelectionAvailability", () => {
+  it("accepts aggregate per-line results for the requested indexes", () => {
+    expect(
+      parseEquipmentSelectionAvailability(
+        {
+          total: 3,
+          feasible: false,
+          lines: [
+            { index: 0, available: 1 },
+            { index: 2, available: 2 },
+          ],
+        },
+        [0, 2],
+      ),
+    ).toEqual({
+      total: 3,
+      feasible: false,
+      lines: [
+        { index: 0, available: 1 },
+        { index: 2, available: 2 },
+      ],
     });
   });
-});
 
-describe("overlapQuantityUnavailableError", () => {
-  it("describes overlapping-date shortages", () => {
-    expect(overlapQuantityUnavailableError(0)).toBe(
-      "This equipment is unavailable for the selected dates.",
-    );
-    expect(overlapQuantityUnavailableError(1)).toBe(
-      "Only 1 unit is available across the overlapping dates in your cart.",
-    );
-    expect(overlapQuantityUnavailableError(3)).toBe(
-      "Only 3 units are available across the overlapping dates in your cart.",
-    );
+  it("rejects malformed, inconsistent, or mismatched payloads", () => {
+    const valid = {
+      total: 3,
+      feasible: true,
+      lines: [{ index: 0, available: 2 }],
+    };
+
+    expect(parseEquipmentSelectionAvailability(null, [0])).toBeNull();
+    expect(parseEquipmentSelectionAvailability([], [0])).toBeNull();
+    expect(
+      parseEquipmentSelectionAvailability({ ...valid, total: -1 }, [0]),
+    ).toBeNull();
+    expect(
+      parseEquipmentSelectionAvailability({ ...valid, total: 1.5 }, [0]),
+    ).toBeNull();
+    expect(
+      parseEquipmentSelectionAvailability(
+        { ...valid, feasible: "yes" },
+        [0],
+      ),
+    ).toBeNull();
+    expect(
+      parseEquipmentSelectionAvailability({ ...valid, lines: null }, [0]),
+    ).toBeNull();
+    expect(
+      parseEquipmentSelectionAvailability({ ...valid, lines: [] }, [0]),
+    ).toBeNull();
+    expect(
+      parseEquipmentSelectionAvailability(
+        { ...valid, lines: [{ index: 1, available: 2 }] },
+        [0],
+      ),
+    ).toBeNull();
+    expect(
+      parseEquipmentSelectionAvailability(
+        {
+          ...valid,
+          lines: [
+            { index: 0, available: 1 },
+            { index: 0, available: 1 },
+          ],
+        },
+        [0],
+      ),
+    ).toBeNull();
+    expect(
+      parseEquipmentSelectionAvailability(
+        { ...valid, lines: [{ index: 0, available: 4 }] },
+        [0],
+      ),
+    ).toBeNull();
+    expect(
+      parseEquipmentSelectionAvailability(
+        { ...valid, lines: [{ index: 0, available: -1 }] },
+        [0],
+      ),
+    ).toBeNull();
+    expect(
+      parseEquipmentSelectionAvailability(
+        { ...valid, lines: [{ index: 0, available: 1.5 }] },
+        [0],
+      ),
+    ).toBeNull();
+    expect(
+      parseEquipmentSelectionAvailability(
+        { ...valid, lines: [null] },
+        [0],
+      ),
+    ).toBeNull();
+    expect(parseEquipmentSelectionAvailability(valid, [0, 1])).toBeNull();
+    expect(parseEquipmentSelectionAvailability(valid, [0, 0])).toBeNull();
   });
 });
 
 describe("describeCartAvailability", () => {
-  it("describes checking, valid, and invalid states", () => {
+  it("describes idle, checking, valid, and invalid states", () => {
+    expect(describeCartAvailability({ status: "idle" })).toEqual({
+      tone: "neutral",
+      title: "Availability",
+      message: "Choose equipment in your cart to check availability.",
+      showSignInLink: false,
+      showRetry: false,
+    });
+
     expect(describeCartAvailability({ status: "checking" })).toEqual({
       tone: "checking",
       title: "Checking availability",
-      message: "Validating your dates and quantities with current inventory.",
+      message: "Validating your dates and quantities against current availability.",
       showSignInLink: false,
       showRetry: false,
     });
@@ -364,7 +296,7 @@ describe("describeCartAvailability", () => {
     ).toEqual({
       tone: "positive",
       title: "Selection can be booked",
-      message: "All items are available for your selected dates and quantities.",
+      message: "All selected equipment is available for your dates and quantities.",
       showSignInLink: false,
       showRetry: false,
     });
@@ -381,7 +313,7 @@ describe("describeCartAvailability", () => {
       tone: "negative",
       title: "Selection cannot be booked",
       message:
-        "1 item cannot be booked for the selected dates. Review the item details and adjust your cart.",
+        "1 cart line cannot be booked for the selected dates. Review the equipment and adjust your cart.",
       showSignInLink: false,
       showRetry: false,
     });
@@ -398,7 +330,7 @@ describe("describeCartAvailability", () => {
       tone: "negative",
       title: "Selection cannot be booked",
       message:
-        "2 items cannot be booked for the selected dates. Review the item details and adjust your cart.",
+        "2 cart lines cannot be booked for the selected dates. Review the equipment and adjust your cart.",
     });
   });
 

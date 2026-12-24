@@ -248,14 +248,14 @@ function CartAvailabilityPanel({
 export function CartView() {
   const { lines, hydrated } = useCart();
   const summary = summarizeCart(lines);
-  const [attempt, setAttempt] = useState(0);
+  const [requestToken, setRequestToken] = useState(0);
   const [availability, setAvailability] = useState<{
     lines: ReadonlyArray<CartLine> | null;
-    attempt: number;
+    token: number;
     state: CartAvailabilityUiState;
   }>({
     lines: null,
-    attempt: -1,
+    token: -1,
     state: { status: "idle" },
   });
 
@@ -264,7 +264,7 @@ export function CartView() {
 
     let cancelled = false;
     const requestLines = lines;
-    const requestAttempt = attempt;
+    const token = requestToken;
 
     void checkCartAvailability(buildCartAvailabilityRequest(lines))
       .then((result) => {
@@ -275,17 +275,13 @@ export function CartView() {
             : result.status === "signIn"
               ? { status: "signIn", error: result.error }
               : { status: "unavailable", error: result.error };
-        setAvailability({
-          lines: requestLines,
-          attempt: requestAttempt,
-          state: nextState,
-        });
+        setAvailability({ lines: requestLines, token, state: nextState });
       })
       .catch(() => {
         if (cancelled) return;
         setAvailability({
           lines: requestLines,
-          attempt: requestAttempt,
+          token,
           state: {
             status: "unavailable",
             error: CART_AVAILABILITY_ERRORS.unavailable,
@@ -296,12 +292,12 @@ export function CartView() {
     return () => {
       cancelled = true;
     };
-  }, [hydrated, lines, attempt]);
+  }, [hydrated, lines, requestToken]);
 
   const currentAvailability: CartAvailabilityUiState =
     !hydrated || lines.length === 0
       ? { status: "idle" }
-      : availability.lines === lines && availability.attempt === attempt
+      : availability.lines === lines && availability.token === requestToken
         ? availability.state
         : { status: "checking" };
 
@@ -376,13 +372,13 @@ export function CartView() {
           </div>
         </dl>
         <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
-          Totals use each item&apos;s selected dates (inclusive) and quantity.
-          Availability is validated against current inventory for your whole
-          selection.
+          Totals use each line&apos;s selected dates (inclusive) and quantity.
+          Availability is validated against current availability for your
+          whole selection.
         </p>
         <CartAvailabilityPanel
           state={currentAvailability}
-          onRetry={() => setAttempt((count) => count + 1)}
+          onRetry={() => setRequestToken((count) => count + 1)}
         />
         <Link
           href="/equipment"
