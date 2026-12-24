@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { fetchEquipmentAvailability } from "@/app/equipment/[id]/availability-action";
+import { useCart } from "@/components/cart/use-cart";
+import { FieldError } from "@/components/feedback/field-error";
 import { Skeleton } from "@/components/feedback/skeleton";
 import {
   AVAILABILITY_CHECK_ERRORS,
@@ -83,9 +85,14 @@ export function EquipmentDetail({
   equipment: EquipmentDetailItem;
   minDate: string;
 }) {
+  const { addLine } = useCart();
   const [tab, setTab] = useState<DetailTab>("overview");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [cartFeedback, setCartFeedback] = useState<
+    { kind: "added" | "error"; message: string } | null
+  >(null);
   const [availabilityState, setAvailabilityState] =
     useState<AvailabilityUiState>({ status: "idle" });
   const latestRequestId = useRef(0);
@@ -93,7 +100,7 @@ export function EquipmentDetail({
   function updateDates(nextStart: string, nextEnd: string) {
     setStartDate(nextStart);
     setEndDate(nextEnd);
-
+    setCartFeedback(null);
     const requestId = ++latestRequestId.current;
     const range = parseAvailabilityDates(nextStart, nextEnd, minDate);
 
@@ -131,6 +138,11 @@ export function EquipmentDetail({
                 failure: { reason: result.reason, error: result.error },
               },
         );
+        if (result.ok) {
+          setQuantity((current) =>
+            Math.max(1, Math.min(current, Math.max(result.available, 1))),
+          );
+        }
       })
       .catch(() => {
         if (requestId !== latestRequestId.current) return;
@@ -152,6 +164,47 @@ export function EquipmentDetail({
   });
 
   const category = equipment.category || "Uncategorized";
+  const maxQuantity =
+    availabilityState.status === "ready"
+      ? Math.max(availabilityState.counts.available, 1)
+      : Math.max(equipment.available, 1);
+  const canAddToCart =
+    availabilityState.status === "ready" &&
+    availabilityState.counts.available > 0 &&
+    quantity <= availabilityState.counts.available;
+
+  function updateQuantity(nextQuantity: number) {
+    if (!Number.isInteger(nextQuantity) || nextQuantity < 1) return;
+    if (nextQuantity > maxQuantity) return;
+    setQuantity(nextQuantity);
+    setCartFeedback(null);
+  }
+
+  function handleAddToCart() {
+    if (!canAddToCart || availabilityState.status !== "ready") return;
+
+    const result = addLine(
+      {
+        equipmentId: equipment.id,
+        name: equipment.name,
+        pricePerDay: equipment.pricePerDay,
+        image: equipment.image,
+        startDate,
+        endDate,
+        quantity,
+      },
+      { maxQuantity: availabilityState.counts.available, minDate },
+    );
+
+    if (result.ok) {
+      setCartFeedback({
+        kind: "added",
+        message: `${quantity} × ${equipment.name} added to your cart.`,
+      });
+    } else {
+      setCartFeedback({ kind: "error", message: result.error });
+    }
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-6 py-8">
@@ -238,16 +291,20 @@ export function EquipmentDetail({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled
+                  onClick={() => updateQuantity(quantity - 1)}
+                  disabled={quantity <= 1}
                   aria-label="Decrease quantity"
                   className="grid size-8 place-items-center rounded-md border border-border text-foreground disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   −
                 </button>
-                <span className="w-6 text-center text-sm font-semibold">1</span>
+                <span className="w-6 text-center text-sm font-semibold">
+                  {quantity}
+                </span>
                 <button
                   type="button"
-                  disabled
+                  onClick={() => updateQuantity(quantity + 1)}
+                  disabled={quantity >= maxQuantity}
                   aria-label="Increase quantity"
                   className="grid size-8 place-items-center rounded-md border border-border text-foreground disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -351,19 +408,38 @@ export function EquipmentDetail({
           </div>
 
           <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
-            Choose rental dates to see availability for that window. Online
-            booking — pickup, delivery, and cart — is coming soon.
+            Choose rental dates with available stock to add this item to your
+            cart. Pickup and delivery options are coming soon.
           </p>
 
           <button
             type="button"
-            disabled
+            onClick={handleAddToCart}
+            disabled={!canAddToCart}
             title={view.buttonTitle}
             className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-70"
           >
             <BagIcon />
             Add to Cart
           </button>
+          {cartFeedback?.kind === "added" ? (
+            <p
+              role="status"
+              aria-live="polite"
+              className="mt-3 text-sm text-muted-foreground"
+            >
+              {cartFeedback.message}{" "}
+              <Link
+                href="/cart"
+                className="font-semibold text-foreground underline underline-offset-2"
+              >
+                View cart
+              </Link>
+            </p>
+          ) : null}
+          {cartFeedback?.kind === "error" ? (
+            <FieldError>{cartFeedback.message}</FieldError>
+          ) : null}
         </div>
       </section>
 

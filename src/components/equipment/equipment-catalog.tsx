@@ -498,15 +498,19 @@ export function EquipmentCatalog({
                         / day
                       </span>
                     </p>
-                    <button
-                      type="button"
-                      disabled={model.stock <= 0}
-                      title={model.stock <= 0 ? "Out of stock" : "Cart coming soon"}
-                      className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed"
-                    >
-                      <BagIcon />
-                      Add to Cart
-                    </button>
+                    {model.stock > 0 ? (
+                      <Link
+                        href={`/equipment/${model.id}`}
+                        className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                      >
+                        <BagIcon />
+                        Choose Dates
+                      </Link>
+                    ) : (
+                      <span className="inline-flex h-10 items-center rounded-lg border border-border bg-muted px-4 text-sm font-medium text-muted-foreground">
+                        Out of stock
+                      </span>
+                    )}
                   </div>
                 </div>
               </article>
