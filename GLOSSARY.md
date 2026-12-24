@@ -33,7 +33,7 @@ Domain vocabulary for click_and_rent. These terms are the shared language for is
 - **Active reservation** — A `held` (unexpired), `confirmed`, or `out` Reservation. Active reservations for the same Equipment unit may not overlap.
 - **Reservation window** — The half-open interval `[reserved_from, reserved_to)` an Equipment unit is reserved for. Adjacent windows do not overlap.
 - **Availability** — For an Equipment model and Reservation window, the count of `available` Equipment units with no active overlapping Reservation (and the total registered units). Returned by the `equipment_availability` RPC as aggregate `{ available, total }`; customers never read Reservation rows.
-- **Booking cart** — A Customer's unsent selection of Equipment and inclusive rental dates with quantities, kept in browser storage until booking submission. Prices are estimates and quantities are capped by Availability recorded when each line was added.
+- **Booking cart** — A Customer's unsent selection of Equipment and inclusive rental dates with quantities, kept in browser storage until booking submission. Prices are estimates and quantities are capped by Availability recorded when each line was added; the whole selection is revalidated on the server against current reservations and inventory, including overlapping date ranges for the same Equipment.
 
 ## Supporting concepts
 

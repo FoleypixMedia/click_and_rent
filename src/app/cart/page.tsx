@@ -22,7 +22,8 @@ export default function CartPage() {
         </h1>
         <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground">
           Review your equipment, rental dates, quantities, and estimated
-          total before continuing.
+          total. Availability is checked on the server for your whole
+          selection before you continue.
         </p>
 
         <CartView />

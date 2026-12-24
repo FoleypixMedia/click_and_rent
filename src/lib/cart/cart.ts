@@ -3,8 +3,9 @@
  *
  * Dates are inclusive civil calendar days in Asia/Manila (same convention as
  * the equipment detail availability picker). The cart only stores what the
- * customer selected; server-side availability and booking submission arrive
- * in the later booking stories.
+ * customer selected and recorded availability caps; the whole selection is
+ * validated on the server before booking submission arrives in the later
+ * booking stories.
  */
 import {
   AVAILABILITY_DATE_ERRORS,
