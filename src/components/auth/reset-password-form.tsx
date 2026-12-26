@@ -2,9 +2,9 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AuthField } from "@/components/auth/auth-field";
 import {
   AuthError,
-  AuthField,
   AuthHeading,
   AuthPrimaryLink,
   AuthSubmit,
@@ -14,7 +14,10 @@ import {
 import { Skeleton } from "@/components/feedback/skeleton";
 import type { ResetPasswordState } from "@/app/auth/reset-password/action";
 import { createClient } from "@/lib/supabase/client";
-import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
+import {
+  MIN_PASSWORD_LENGTH,
+  passwordsMismatch,
+} from "@/lib/auth/password";
 import {
   parseRecoveryLink,
   type RecoveryLink,
@@ -141,7 +144,13 @@ export function ResetPasswordForm({
   const [recoveryStatus, setRecoveryStatus] =
     useState<RecoveryStatus>("verifying");
   const [state, formAction, isPending] = useActionState(action, null);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const router = useRouter();
+
+  const confirmPasswordError = passwordsMismatch(password, confirmPassword)
+    ? "Password and confirmation do not match."
+    : undefined;
 
   useEffect(() => {
     let cancelled = false;
@@ -246,6 +255,8 @@ export function ResetPasswordForm({
           autoComplete="new-password"
           required
           minLength={MIN_PASSWORD_LENGTH}
+          value={password}
+          onChange={setPassword}
           error={state?.fieldErrors?.password}
         />
         <AuthField
@@ -256,7 +267,9 @@ export function ResetPasswordForm({
           autoComplete="new-password"
           required
           minLength={MIN_PASSWORD_LENGTH}
-          error={state?.fieldErrors?.confirmPassword}
+          value={confirmPassword}
+          onChange={setConfirmPassword}
+          error={confirmPasswordError}
         />
 
         <div className="pt-3">

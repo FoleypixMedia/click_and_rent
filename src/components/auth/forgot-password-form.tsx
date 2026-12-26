@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { AuthField } from "@/components/auth/auth-field";
 import {
   AuthError,
-  AuthField,
   AuthHeading,
   AuthPrimaryLink,
   AuthSubmit,
