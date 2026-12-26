@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -15,6 +16,10 @@ export const metadata: Metadata = {
 };
 
 async function fetchCatalogData() {
+  // Supabase's auth client reads the clock when constructed, which Next flags
+  // as an unstable value during prerender. Wait for a real request before
+  // creating the client so the page streams in behind Suspense.
+  await connection();
   await requireAdmin();
 
   const supabase = await createClient();
@@ -48,9 +53,20 @@ async function fetchCatalogData() {
   return { categories, equipment, units, unitEvents };
 }
 
-export default async function EquipmentPage() {
+async function EquipmentBody() {
   const { categories, equipment, units, unitEvents } = await fetchCatalogData();
 
+  return (
+    <EquipmentPageClient
+      categories={(categories as AdminCategory[] | null) ?? []}
+      equipment={(equipment as AdminEquipment[] | null) ?? []}
+      units={(units as AdminEquipmentUnit[] | null) ?? []}
+      unitEvents={(unitEvents as AdminUnitEvent[] | null) ?? []}
+    />
+  );
+}
+
+export default function EquipmentPage() {
   return (
     <Suspense
       fallback={
@@ -60,12 +76,7 @@ export default async function EquipmentPage() {
         </div>
       }
     >
-      <EquipmentPageClient
-        categories={(categories as AdminCategory[] | null) ?? []}
-        equipment={(equipment as AdminEquipment[] | null) ?? []}
-        units={(units as AdminEquipmentUnit[] | null) ?? []}
-        unitEvents={(unitEvents as AdminUnitEvent[] | null) ?? []}
-      />
+      <EquipmentBody />
     </Suspense>
   );
 }
