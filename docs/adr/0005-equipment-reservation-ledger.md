@@ -29,10 +29,17 @@ so concurrent holds could double-book a unit.
 - Keep unit lifecycle status/stock separate from reservations: reservations
   do not mutate `equipment_units.status` or `equipment.stock`.
 - Put writes behind service-role RPCs (`hold_equipment_units`,
-  `confirm_equipment_reservations`, `release_equipment_reservations`) and
-  expose customer-safe aggregate counts only through
-  `equipment_availability` and `equipment_selection_availability`. RLS lets
-  admins read reservation rows and denies customers row access.
+  `hold_equipment_selection`, `confirm_equipment_reservations`,
+  `confirm_equipment_selection`, `release_equipment_reservations`) and expose
+  customer-safe aggregate counts only through `equipment_availability` and
+  `equipment_selection_availability`. RLS lets admins read reservation rows and
+  denies customers row access.
+- Allocate a whole cart selection atomically at write time. The selection
+  writers lock the target Equipment rows in sorted ID order (plus a per-source
+  transaction advisory lock), clean lapsed holds, assign distinct available
+  units for every requested quantity slot, and insert all lines in one
+  transaction. Competing confirmations for the same limited stock serialize on
+  the Equipment lock; the exclusion constraint remains the final backstop.
 
 ## Consequences
 - Overlap protection holds even for direct SQL/service-role writes and
@@ -40,16 +47,18 @@ so concurrent holds could double-book a unit.
 - The source reference is logical until Phase 3 creates `rentals` and
   `service_bookings`; that phase will replace it with real one-of foreign keys.
 - Expired holds free availability without a cron job, but stale rows remain
-  `held` until the next hold request for that model (unless a sweep is added
-  later).
+  `held` until the next hold request or whole-selection write touches that
+  model or source (unless a sweep is added later).
 - Pickup (`confirmed` → `out`) is intentionally not in this migration; it
   belongs to the future booking/rental flow. `out` still participates in
   exclusion and availability, and can only be released, not cancelled.
 - Booking quantity lines must allocate units equal to their quantity when
-  that flow is built. Read-only availability results (including whole-cart
-  feasibility from `equipment_selection_availability`) are advisory until the
-  booking flow holds the units; the exclusion constraint and hold RPC remain
-  the source of truth at write time.
+  that flow is built; `hold_equipment_selection` and
+  `confirm_equipment_selection` already do this atomically for a whole
+  selection. Read-only availability results (including whole-cart feasibility
+  from `equipment_selection_availability`) are advisory until the booking flow
+  writes the units; the exclusion constraint and write RPCs remain the source
+  of truth at write time.
 
 ## Alternatives considered
 - **Separate allocation tables per booking type:** rejected — overlap across
