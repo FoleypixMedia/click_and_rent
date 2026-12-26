@@ -432,6 +432,26 @@ begin
     raise exception 'multi-equipment selection must reserve one row per equipment (got %)', v_holds;
   end if;
 
+  -- Each assigned unit must keep its own selection line's reservation window.
+  if exists (
+    select 1
+      from jsonb_array_elements(v_holds) e
+     where not (
+       (
+         e->>'equipment_unit_id' = v_light_unit::text
+         and (e->>'reserved_from')::timestamptz = '2030-04-11 09:00+00'::timestamptz
+         and (e->>'reserved_to')::timestamptz = '2030-04-13 09:00+00'::timestamptz
+       )
+       or (
+         e->>'equipment_unit_id' <> v_light_unit::text
+         and (e->>'reserved_from')::timestamptz = '2030-04-10 09:00+00'::timestamptz
+         and (e->>'reserved_to')::timestamptz = '2030-04-12 09:00+00'::timestamptz
+       )
+     )
+  ) then
+    raise exception 'multi-equipment selection rows must keep their line windows (got %)', v_holds;
+  end if;
+
   perform public.release_equipment_reservations('rental', v_multi_source, 'cancelled');
 
   -- First line is feasible, second equipment line asks for 2 units but only
