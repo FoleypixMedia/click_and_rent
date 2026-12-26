@@ -68,9 +68,10 @@ erDiagram
   same unit, including races between concurrent writers.
 - **Hold expiry is lazy.** A `held` row requires `hold_expires_at`; once that
   passes, availability ignores it. `hold_equipment_units` marks lapsed holds
-  for the target model `expired` before allocating so the exclusion index
-  frees them. Terminal statuses (`released`, `cancelled`, `expired`) do not
-  block and require `hold_expires_at` to be null.
+  for the target model `expired` before allocating, and whole-selection writes
+  also clean lapsed holds for the target models or same source, so the
+  exclusion index frees them. Terminal statuses (`released`, `cancelled`,
+  `expired`) do not block and require `hold_expires_at` to be null.
 - **Quantity means specific units.** A hold for quantity N allocates N
   distinct `available` units of the model up front. There are no unallocated
   quantity reservations, so availability is simply a count of physical units.
@@ -78,8 +79,8 @@ erDiagram
 
   | Status | Blocks overlap? | `hold_expires_at` | Entered by | Leaves via |
   | --- | --- | --- | --- | --- |
-  | `held` | Yes, until expiry | Required | `hold_equipment_units` | confirm, release/cancel, lazy expiry |
-  | `confirmed` | Yes | Null | `confirm_equipment_reservations` | pickup flow (`out`), release/cancel |
+  | `held` | Yes, until expiry | Required | `hold_equipment_units` or `hold_equipment_selection` | confirm, release/cancel, lazy expiry |
+  | `confirmed` | Yes | Null | `confirm_equipment_reservations` or `confirm_equipment_selection` | pickup flow (`out`), release/cancel |
   | `out` | Yes | Null | Future pickup flow | release (return/close); not cancellable |
   | `released` | No | Null | `release_equipment_reservations` | Terminal |
   | `cancelled` | No | Null | `release_equipment_reservations` | Terminal |
@@ -94,8 +95,9 @@ erDiagram
   checked with `equipment_selection_availability(p_equipment_id, p_lines)`,
   which returns per-line available counts plus `feasible` — whether every
   requested quantity slot can be assigned a distinct available unit across all
-  lines' windows. A booking still needs to hold those units to make the check
-  binding.
+  lines' windows. `hold_equipment_selection` and `confirm_equipment_selection`
+  make that check binding for a whole selection; a booking still needs to hold
+  or confirm those units before its reservation is active.
 - **A booking cannot hold the same active unit twice** (partial unique index
   on source + unit for active statuses). Re-holding after a terminal status is
   allowed.
@@ -112,8 +114,18 @@ erDiagram
 | `equipment_availability(uuid, timestamptz, timestamptz)` | `authenticated`, `service_role` | Customer-safe aggregate `{ available, total }` for a window. |
 | `equipment_selection_availability(uuid, jsonb)` | `authenticated`, `service_role` | Customer-safe per-line `{ available }` counts, `total`, and whole-selection `feasible` flag for cart validation. |
 | `hold_equipment_units(uuid, integer, timestamptz, timestamptz, timestamptz, text, uuid)` | `service_role` | Allocate N units and create held reservations. |
+| `hold_equipment_selection(text, uuid, jsonb, timestamptz)` | `service_role` | Atomically allocate distinct available units for a whole booking selection and create held reservations with one expiry. |
 | `confirm_equipment_reservations(text, uuid)` | `service_role` | Confirm a booking's holds (idempotent; fails if any hold expired or status disallows). |
+| `confirm_equipment_selection(text, uuid, jsonb)` | `service_role` | Atomically allocate distinct available units for a whole selection and create confirmed reservations; competing confirmations cannot claim the same stock. |
 | `release_equipment_reservations(text, uuid, text)` | `service_role` | Mark a booking's active rows `released` or `cancelled`; `out` rows can only be released. |
+
+The internal `equipment_selection_allocation(uuid, jsonb)` helper and
+`reserve_equipment_selection_internal(...)` writer are not exposed to API
+roles; the customer-safe availability RPC strips assigned unit ids before
+returning per-line counts. Whole-selection writes lock target Equipment rows
+in sorted ID order and take a per-source transaction advisory lock, so
+competing confirmations for limited stock serialize instead of both
+succeeding.
 
 `equipment_reservations` has RLS enabled. Authenticated admins can select rows;
 customers have no row access and only see aggregate availability/feasibility
@@ -167,9 +179,10 @@ Schema tightening to apply while building those tables:
    Asia/Manila `timestamptz` ranges as part of that UI work.
 4. **Phase 3 — bookings + rental flow:** create `rentals`/`rental_items` and
    `service_bookings`/`service_booking_equipment`; move reservation source to
-   real FKs; add booking server actions that call hold/confirm/release; add
-   pickup/return flow (`confirmed` → `out` → `released`) and enforce that
-   allocated units equal each line's quantity before confirmation.
+   real FKs; add booking server actions that call the whole-selection
+   hold/confirm/release RPCs; add pickup/return flow (`confirmed` → `out` →
+   `released`). Whole-selection RPCs already allocate one distinct unit per
+   requested quantity slot atomically.
 5. **Phase 4 — supporting modules:** payments, notifications, feedback,
    inventory adjustments, settings, logs — each its own migration/tests after
    the booking core is stable.
