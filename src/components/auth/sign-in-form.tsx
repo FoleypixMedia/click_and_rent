@@ -3,9 +3,9 @@
 import { useActionState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AuthField } from "@/components/auth/auth-field";
 import {
   AuthError,
-  AuthField,
   AuthHeading,
   AuthSubmit,
   AuthSwitch,

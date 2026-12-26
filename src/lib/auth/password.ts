@@ -6,6 +6,18 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  */
 export const MIN_PASSWORD_LENGTH = 8;
 
+/**
+ * True once the person has typed a confirmation that differs from the
+ * password. An empty confirmation stays quiet so the warning only appears
+ * after there is something to compare.
+ */
+export function passwordsMismatch(
+  password: string,
+  confirmation: string,
+): boolean {
+  return confirmation.length > 0 && confirmation !== password;
+}
+
 type PasswordUpdateError = { code?: string; message?: string } | null;
 
 /**
