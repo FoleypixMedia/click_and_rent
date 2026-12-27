@@ -2,11 +2,14 @@
 
 Status: working guide (2026-12-27). The revised ERD is a direction, not a
 frozen contract; it changes as each slice is built. This version records the
-reservation ledger (**SCRUM-25**) and the rental booking read model
-(**SCRUM-32**), and what remains deferred. See
+reservation ledger (**SCRUM-25**), the rental booking read model
+(**SCRUM-32**), and rental booking submission, holds, status transitions, and
+the event log (**SCRUM-31**), and what remains deferred. See
 [ADR-0005](adr/0005-equipment-reservation-ledger.md) for the reservation-ledger
-decision and [ADR-0006](adr/0006-rental-booking-read-model.md) for the booking
-schema decision.
+decision, [ADR-0006](adr/0006-rental-booking-read-model.md) for the booking
+schema decision, and
+[ADR-0007](adr/0007-rental-booking-submission-and-status-events.md) for
+submission, transition, and traceability decisions.
 
 ## What is implemented today
 
@@ -17,14 +20,17 @@ schema decision.
 | `equipment` | Equipment model: name, description, category, brand, specifications, price per day, deprecated value, derived `stock`, image, archived. |
 | `equipment_units` | One row per physical unit, unique serial number, lifecycle `status`. |
 | `equipment_unit_events` | Append-only registration/status-change log for units. |
-| `equipment_reservations` | One physical unit claimed for one booking for a half-open window. |
-| `rentals` | Customer rental booking: unique reference, status, booking-level payment status, owner. |
+| `equipment_reservations` | One physical unit claimed by one rental booking (`rental_id` FK) for a half-open window. |
+| `rentals` | Customer rental booking: unique reference, status, booking-level payment status, pending hold deadline, submission key, owner. |
 | `rental_items` | Immutable per-item snapshot: equipment name, daily rate, quantity, inclusive rental dates. |
+| `rental_status_events` | Append-only booking status trace: creation and allowed transitions with actor role, optional note, timestamp. |
 
 ```mermaid
 erDiagram
   PROFILES ||--o{ RENTALS : owns
   RENTALS ||--o{ RENTAL_ITEMS : contains
+  RENTALS ||--o{ RENTAL_STATUS_EVENTS : "logs status"
+  RENTALS ||--o{ EQUIPMENT_RESERVATIONS : "holds units via"
   EQUIPMENT |o--o{ RENTAL_ITEMS : "snapshotted by"
   EQUIPMENT_CATEGORIES ||--o{ EQUIPMENT : classifies
   EQUIPMENT ||--o{ EQUIPMENT_UNITS : "has physical copies"
@@ -55,8 +61,7 @@ erDiagram
   EQUIPMENT_RESERVATIONS {
     uuid id PK
     uuid equipment_unit_id FK
-    text source_type "rental | service_booking (logical for now)"
-    uuid source_id
+    uuid rental_id FK
     timestamptz reserved_from
     timestamptz reserved_to
     text status
@@ -68,6 +73,8 @@ erDiagram
     uuid customer_id FK
     text status
     text payment_status
+    timestamptz hold_expires_at "pending only"
+    uuid submission_key "unique per customer"
     timestamptz created_at
   }
   RENTAL_ITEMS {
@@ -79,6 +86,16 @@ erDiagram
     integer quantity
     date start_date "inclusive"
     date end_date "inclusive"
+  }
+  RENTAL_STATUS_EVENTS {
+    uuid id PK
+    uuid rental_id FK
+    text from_status "null for creation"
+    text to_status
+    uuid actor_id "nullable, no FK"
+    text actor_role "customer | admin | system"
+    text note "nullable, max 500"
+    timestamptz created_at
   }
 ```
 
@@ -93,9 +110,11 @@ erDiagram
 - **Hold expiry is lazy.** A `held` row requires `hold_expires_at`; once that
   passes, availability ignores it. `hold_equipment_units` marks lapsed holds
   for the target model `expired` before allocating, and whole-selection writes
-  also clean lapsed holds for the target models or same source, so the
-  exclusion index frees them. Terminal statuses (`released`, `cancelled`,
-  `expired`) do not block and require `hold_expires_at` to be null.
+  also clean lapsed holds for the target models or the same booking, so the
+  exclusion index frees them. Pending bookings and their held reservations are
+  swept to `expired` by `expire_lapsed_rental_bookings()`. Terminal statuses
+  (`released`, `cancelled`, `expired`) do not block and require
+  `hold_expires_at` to be null.
 - **Quantity means specific units.** A hold for quantity N allocates N
   distinct `available` units of the model up front. There are no unallocated
   quantity reservations, so availability is simply a count of physical units.
@@ -104,11 +123,11 @@ erDiagram
   | Status | Blocks overlap? | `hold_expires_at` | Entered by | Leaves via |
   | --- | --- | --- | --- | --- |
   | `held` | Yes, until expiry | Required | `hold_equipment_units` or `hold_equipment_selection` | confirm, release/cancel, lazy expiry |
-  | `confirmed` | Yes | Null | `confirm_equipment_reservations` or `confirm_equipment_selection` | pickup flow (`out`), release/cancel |
-  | `out` | Yes | Null | Future pickup flow | release (return/close); not cancellable |
-  | `released` | No | Null | `release_equipment_reservations` | Terminal |
-  | `cancelled` | No | Null | `release_equipment_reservations` | Terminal |
-  | `expired` | No | Null | Lazy hold cleanup | Terminal |
+  | `confirmed` | Yes | Null | `confirm_equipment_reservations`, `confirm_equipment_selection`, or booking confirm | pickup (`out`), release/cancel |
+  | `out` | Yes | Null | Booking `confirmed → ongoing` transition | release (return/close); not cancellable |
+  | `released` | No | Null | `release_equipment_reservations` or booking completion | Terminal |
+  | `cancelled` | No | Null | `release_equipment_reservations` or booking cancellation | Terminal |
+  | `expired` | No | Null | Lazy hold cleanup or booking expiry | Terminal |
 
 - **Reservations are separate from unit status.** Holds/confirmations do not
   change `equipment_units.status` or `equipment.stock`; those describe current
@@ -123,13 +142,13 @@ erDiagram
   make that check binding for a whole selection; a booking still needs to hold
   or confirm those units before its reservation is active.
 - **A booking cannot hold the same active unit twice** (partial unique index
-  on source + unit for active statuses). Re-holding after a terminal status is
-  allowed.
-- **Source is a logical reference for now.** `source_type` is `rental` or
-  `service_booking` and `source_id` is a UUID, but the parent booking tables
-  do not exist yet. The lifecycle RPCs key on `(source_type, source_id)`.
-  Phase 2 replaces these two columns with real nullable `rental_id` /
-  `service_booking_id` foreign keys plus a one-of check.
+  on `rental_id` + equipment unit for active statuses). Re-holding after a
+  terminal status is allowed.
+- **Reservations link to rentals directly.** `equipment_reservations.rental_id`
+  is a required FK to `rentals(id)` with `on delete cascade`; the earlier
+  logical `source_type`/`source_id` columns were removed in SCRUM-31. Service
+  bookings are still deferred and can add a nullable `service_booking_id` plus
+  a one-of check when built.
 
 ### RPCs and access
 
@@ -137,19 +156,19 @@ erDiagram
 | --- | --- | --- |
 | `equipment_availability(uuid, timestamptz, timestamptz)` | `authenticated`, `service_role` | Customer-safe aggregate `{ available, total }` for a window. |
 | `equipment_selection_availability(uuid, jsonb)` | `authenticated`, `service_role` | Customer-safe per-line `{ available }` counts, `total`, and whole-selection `feasible` flag for cart validation. |
-| `hold_equipment_units(uuid, integer, timestamptz, timestamptz, timestamptz, text, uuid)` | `service_role` | Allocate N units and create held reservations. |
-| `hold_equipment_selection(text, uuid, jsonb, timestamptz)` | `service_role` | Atomically allocate distinct available units for a whole booking selection and create held reservations with one expiry. |
-| `confirm_equipment_reservations(text, uuid)` | `service_role` | Confirm a booking's holds (idempotent; fails if any hold expired or status disallows). |
-| `confirm_equipment_selection(text, uuid, jsonb)` | `service_role` | Atomically allocate distinct available units for a whole selection and create confirmed reservations; competing confirmations cannot claim the same stock. |
-| `release_equipment_reservations(text, uuid, text)` | `service_role` | Mark a booking's active rows `released` or `cancelled`; `out` rows can only be released. |
+| `hold_equipment_units(uuid, integer, timestamptz, timestamptz, timestamptz, uuid)` | `service_role` | Allocate N units and create held reservations for a rental booking. |
+| `hold_equipment_selection(uuid, jsonb, timestamptz)` | `service_role` | Atomically allocate distinct available units for a whole booking selection and create held reservations with one expiry. |
+| `confirm_equipment_reservations(uuid)` | `service_role` | Confirm a booking's holds (idempotent; fails if any hold expired or status disallows). |
+| `confirm_equipment_selection(uuid, jsonb)` | `service_role` | Atomically allocate distinct available units for a whole selection and create confirmed reservations; competing confirmations cannot claim the same stock. |
+| `release_equipment_reservations(uuid, text)` | `service_role` | Mark a booking's active rows `released`, `cancelled`, or `expired`; `out` rows can only be released. |
 
 The internal `equipment_selection_allocation(uuid, jsonb)` helper and
-`reserve_equipment_selection_internal(...)` writer are not exposed to API
-roles; the customer-safe availability RPC strips assigned unit ids before
-returning per-line counts. Whole-selection writes lock target Equipment rows
-in sorted ID order and take a per-source transaction advisory lock, so
-competing confirmations for limited stock serialize instead of both
-succeeding.
+`reserve_equipment_selection_internal(uuid, jsonb, text, timestamptz)` writer
+are not exposed to API roles; the customer-safe availability RPC strips
+assigned unit ids before returning per-line counts. Whole-selection writes
+lock the owning rental and target Equipment rows in sorted ID order and take
+a per-rental transaction advisory lock, so competing confirmations for limited
+stock serialize instead of both succeeding.
 
 `equipment_reservations` has RLS enabled. Authenticated admins can select rows;
 customers have no row access and only see aggregate availability/feasibility
@@ -162,24 +181,54 @@ insert/update/delete policies; all writes go through the service-role RPCs.
   by the database as a random non-sequential `CR-XXXX-XXXX` code.
 - **Booking status.** One of `pending`, `confirmed`, `ongoing`, `completed`,
   `cancelled`, `expired` (default `pending`). `pending`/`confirmed`/`ongoing`
-  are Current; the rest are Past. Status transitions and their audit trail
-  arrive with Scrum 31.
+  are Current; the rest are Past. Allowed transitions are
+  `pending → confirmed | cancelled | expired`, `confirmed → ongoing | cancelled`,
+  and `ongoing → completed`; terminal statuses have no outgoing transitions.
+  A trigger enforces the graph for every update path.
+- **Booking hold.** Submissions create held reservations for 24 hours and store
+  the deadline in `rentals.hold_expires_at`. A check constraint requires it
+  exactly while `pending`; every transition clears it. Lapsed pending bookings
+  are swept to `expired` (and their held reservations to `expired`) by
+  `expire_lapsed_rental_bookings()` on customer/admin reads and lifecycle RPCs.
+  Confirming a lapsed pending booking returns an `expired` outcome instead.
+- **Submission key.** A client-generated per-attempt UUID is stored in
+  `rentals.submission_key`, unique per customer, so retries return the existing
+  booking. Cart changes start a new attempt key.
 - **Payment status.** Booking-level `payment_status`: `unpaid` (default),
   `pending`, `paid`, `refunded`. Detailed payment transactions are still
-  deferred.
+  deferred; submission leaves payment status `unpaid` and the admin tracking
+  view shows it read-only.
 - **Rental items.** Each item snapshots `equipment_name`, `price_per_day`, and
   `quantity`, and carries its own inclusive `start_date`/`end_date`
   (Asia/Manila civil dates). Name, price, quantity, dates, and `rental_id` are
   immutable; the only allowed update clears `equipment_id` when the equipment
   row is hard-deleted. Line and booking totals are derived by the app from the
-  snapshots, not stored.
-- **Access.** RLS lets customers select only their own `rentals` and
-  `rental_items`; admins can select all rows read-only. There are no
-  authenticated write policies; writes are service-role only. Deleting a
-  customer account cascades their bookings and items.
-- **Reservation ledger untouched.** `equipment_reservations` still keys on
-  logical `source_type`/`source_id`; moving it to real rental foreign keys
-  belongs to Scrum 31's submission flow.
+  snapshots, not stored. Submission snapshots names and prices from the
+  database, never from the cart.
+- **Status events.** `rental_status_events` is an append-only log written by a
+  trigger on booking creation and every status change, recording
+  `from_status`, `to_status`, `actor_role` (`customer`/`admin`/`system`),
+  optional `actor_id` (no FK), optional note (max 500 characters), and
+  timestamp. Updates are always rejected; deletes are only allowed after the
+  parent rental has been removed by cascade.
+- **Booking RPCs.** `submit_rental_booking(p_lines, p_idempotency_key)` is a
+  security-definer RPC callable by `authenticated`/`service_role` that derives
+  the owner from `auth.uid()`, validates input, creates the pending booking and
+  items, and allocates holds atomically (rolling back on failure).
+  `transition_rental_booking(p_rental_id, p_to_status, p_note, p_actor_id,
+  p_actor_role)` validates actor rules (customers may only cancel their own
+  pending/confirmed bookings; admins may perform any allowed transition; a
+  service-role admin call must name a matching admin profile), syncs
+  reservations (`held → confirmed`, `held/confirmed → cancelled`,
+  `held → expired`, `confirmed → out`, `out → released`), updates status, and
+  appends the event. `expire_lapsed_rental_bookings()` sweeps lapsed pending
+  bookings; customers sweep only their own, admins/service role sweep all.
+- **Access.** RLS lets customers select only their own `rentals`,
+  `rental_items`, and `rental_status_events`; admins can select all rows.
+  Direct authenticated writes to bookings/events are not granted; writes go
+  through the security-definer RPCs (or service role). `anon` has no access.
+  Deleting a customer account cascades their bookings, items, events, and
+  reservations.
 
 ## Revised ERD target (deferred pieces)
 
@@ -226,13 +275,14 @@ Schema tightening to apply while building those tables:
    inputs to `equipment_availability` and display date-specific availability.
    No schema change expected. Decide the day-boundary mapping from UI dates to
    Asia/Manila `timestamptz` ranges as part of that UI work.
-4. **Phase 3 — bookings + rental flow:** `rentals`/`rental_items` and the
-   customer history/detail read views are implemented (SCRUM-32). Still to
-   come: booking submission server actions that call the whole-selection
-   hold/confirm/release RPCs, moving reservation source to real FKs, pickup/
-   return flow (`confirmed` → `out` → `released`), and
-   `service_bookings`/`service_booking_equipment`. Whole-selection RPCs
-   already allocate one distinct unit per requested quantity slot atomically.
+4. **Phase 3 — bookings + rental flow:** `rentals`/`rental_items`, the
+   customer history/detail read views, cart submission, 24-hour holds, lazy
+   expiry, status transitions, the append-only event log, and direct
+   `equipment_reservations.rental_id` FKs are implemented (SCRUM-32,
+   SCRUM-31). Still to come: `service_bookings`/`service_booking_equipment`
+   and its one-of reservation link, and any future pickup/return timing rules
+   (the lifecycle transitions exist; automatic pickup/return is intentionally
+   out of scope).
 5. **Phase 4 — supporting modules:** payments, notifications, feedback,
    inventory adjustments, settings, logs — each its own migration/tests after
    the booking core is stable.

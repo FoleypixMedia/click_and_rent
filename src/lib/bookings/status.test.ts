@@ -4,7 +4,13 @@ import {
   BOOKING_STATUS_LABELS,
   PAYMENT_STATUSES,
   PAYMENT_STATUS_LABELS,
+  allowedBookingTransitions,
+  bookingEventActorLabel,
+  bookingEventDescription,
   bookingStatusBadgeClass,
+  bookingTransitionLabel,
+  canCustomerCancelBooking,
+  isAllowedBookingTransition,
   isBookingStatus,
   isCurrentBookingStatus,
   isPastBookingStatus,
@@ -47,6 +53,65 @@ describe("booking status vocabulary", () => {
     expect(isPastBookingStatus("cancelled")).toBe(true);
     expect(isPastBookingStatus("expired")).toBe(true);
     expect(isPastBookingStatus("pending")).toBe(false);
+  });
+});
+
+describe("booking status transitions", () => {
+  it("allows only the documented transitions", () => {
+    expect(allowedBookingTransitions("pending")).toEqual([
+      "confirmed",
+      "cancelled",
+      "expired",
+    ]);
+    expect(allowedBookingTransitions("confirmed")).toEqual([
+      "ongoing",
+      "cancelled",
+    ]);
+    expect(allowedBookingTransitions("ongoing")).toEqual(["completed"]);
+    expect(allowedBookingTransitions("completed")).toEqual([]);
+    expect(allowedBookingTransitions("cancelled")).toEqual([]);
+    expect(allowedBookingTransitions("expired")).toEqual([]);
+
+    expect(isAllowedBookingTransition("pending", "confirmed")).toBe(true);
+    expect(isAllowedBookingTransition("pending", "completed")).toBe(false);
+    expect(isAllowedBookingTransition("ongoing", "cancelled")).toBe(false);
+    expect(isAllowedBookingTransition("cancelled", "pending")).toBe(false);
+  });
+
+  it("lets customers cancel only pending or confirmed bookings", () => {
+    expect(canCustomerCancelBooking("pending")).toBe(true);
+    expect(canCustomerCancelBooking("confirmed")).toBe(true);
+    expect(canCustomerCancelBooking("ongoing")).toBe(false);
+    expect(canCustomerCancelBooking("completed")).toBe(false);
+    expect(canCustomerCancelBooking("cancelled")).toBe(false);
+    expect(canCustomerCancelBooking("expired")).toBe(false);
+  });
+
+  it("labels transitions and timeline events", () => {
+    expect(bookingTransitionLabel("pending", "confirmed")).toBe(
+      "Confirm booking",
+    );
+    expect(bookingTransitionLabel("confirmed", "ongoing")).toBe(
+      "Mark as ongoing",
+    );
+    expect(bookingTransitionLabel("ongoing", "completed")).toBe(
+      "Mark as completed",
+    );
+    expect(bookingTransitionLabel("confirmed", "cancelled")).toBe(
+      "Cancel booking",
+    );
+
+    expect(
+      bookingEventDescription({ fromStatus: null, toStatus: "pending" }),
+    ).toBe("Created as Pending");
+    expect(
+      bookingEventDescription({ fromStatus: "pending", toStatus: "confirmed" }),
+    ).toBe("Pending → Confirmed");
+
+    expect(bookingEventActorLabel("customer", "customer")).toBe("You");
+    expect(bookingEventActorLabel("customer", "admin")).toBe("Customer");
+    expect(bookingEventActorLabel("admin", "customer")).toBe("Rental team");
+    expect(bookingEventActorLabel("system", "customer")).toBe("System");
   });
 });
 

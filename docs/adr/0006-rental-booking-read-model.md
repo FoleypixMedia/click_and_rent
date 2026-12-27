@@ -1,7 +1,8 @@
 # ADR-0006: Rental booking read model before the submission flow
 
 ## Status
-Accepted (2026-12-27).
+Accepted (2026-12-27). Submission, transition, and status-event decisions are
+carried forward by [ADR-0007](0007-rental-booking-submission-and-status-events.md).
 
 ## Context
 SCRUM-32 adds customer booking history and details, but SCRUM-31 (submit and

@@ -3,6 +3,8 @@ import {
   BookingStatusBadge,
   PaymentStatusBadge,
 } from "@/components/bookings/booking-badges";
+import { CancelBookingForm } from "@/components/bookings/cancel-booking-form";
+import { StatusTimeline } from "@/components/bookings/status-timeline";
 import {
   bookingTotal,
   bookingWindow,
@@ -14,9 +16,12 @@ import {
 import {
   BOOKING_STATUS_LABELS,
   PAYMENT_STATUS_LABELS,
+  canCustomerCancelBooking,
 } from "@/lib/bookings/status";
 import { formatSelectedDates } from "@/lib/equipment/availability";
 import { formatCurrency, formatDateTime } from "@/lib/equipment/format";
+
+export type BookingFlash = "submitted" | "cancelled" | "expired";
 
 function SummaryCard({ label, value }: { label: string; value: string }) {
   return (
@@ -67,7 +72,67 @@ function RentalItemCard({ item }: { item: RentalItem }) {
   );
 }
 
-export function BookingDetail({ booking }: { booking: Booking }) {
+function BookingFlashNotice({
+  flash,
+  booking,
+}: {
+  flash: BookingFlash;
+  booking: Booking;
+}) {
+  if (flash === "submitted") {
+    const holdMessage =
+      booking.status === "pending" && booking.holdExpiresAt
+        ? ` Selected units are held until ${formatDateTime(booking.holdExpiresAt)}.`
+        : "";
+    return (
+      <div
+        role="status"
+        className="mt-6 rounded-xl border border-accent/40 bg-accent/10 px-4 py-3 text-sm text-accent"
+      >
+        <p className="font-semibold">Booking submitted</p>
+        <p className="mt-1 text-xs leading-relaxed">
+          Your booking reference is {booking.reference}.{holdMessage} Payment
+          remains unpaid until handled separately.
+        </p>
+      </div>
+    );
+  }
+
+  if (flash === "cancelled") {
+    return (
+      <div
+        role="status"
+        className="mt-6 rounded-xl border border-border bg-muted px-4 py-3 text-sm text-foreground"
+      >
+        <p className="font-semibold">Booking cancelled</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          This booking has been cancelled and its reserved units released.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="status"
+      className="mt-6 rounded-xl border border-border bg-muted px-4 py-3 text-sm text-foreground"
+    >
+      <p className="font-semibold">Booking expired</p>
+      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+        The hold window for this booking lapsed, so it can no longer be
+        continued.
+      </p>
+    </div>
+  );
+}
+
+export function BookingDetail({
+  booking,
+  flash = null,
+}: {
+  booking: Booking;
+  flash?: BookingFlash | null;
+}) {
   const rentalWindow = bookingWindow(booking.items);
   const rentalWindowLabel = rentalWindow
     ? formatSelectedDates(rentalWindow.startDate, rentalWindow.endDate)
@@ -95,6 +160,8 @@ export function BookingDetail({ booking }: { booking: Booking }) {
         Back to my bookings
       </Link>
 
+      {flash ? <BookingFlashNotice flash={flash} booking={booking} /> : null}
+
       <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[11px] font-semibold tracking-[0.22em] text-muted-foreground uppercase">
@@ -120,10 +187,23 @@ export function BookingDetail({ booking }: { booking: Booking }) {
           value={PAYMENT_STATUS_LABELS[booking.paymentStatus]}
         />
         <SummaryCard label="Rental window" value={rentalWindowLabel ?? "—"} />
-        <SummaryCard
-          label="Booked"
-          value={formatDateTime(booking.createdAt)}
-        />
+        {booking.status === "pending" && booking.holdExpiresAt ? (
+          <SummaryCard
+            label="Hold expires"
+            value={formatDateTime(booking.holdExpiresAt)}
+          />
+        ) : (
+          <SummaryCard
+            label="Booked"
+            value={formatDateTime(booking.createdAt)}
+          />
+        )}
+        {booking.status === "pending" && booking.holdExpiresAt ? (
+          <SummaryCard
+            label="Booked"
+            value={formatDateTime(booking.createdAt)}
+          />
+        ) : null}
       </dl>
 
       <section aria-labelledby="booking-items-heading" className="mt-10">
@@ -158,6 +238,23 @@ export function BookingDetail({ booking }: { booking: Booking }) {
           </p>
         </div>
       </section>
+
+      <section aria-labelledby="booking-history-heading" className="mt-10">
+        <h2
+          id="booking-history-heading"
+          className="font-display text-2xl font-bold tracking-tight uppercase"
+        >
+          Status history
+        </h2>
+        <StatusTimeline events={booking.events} viewer="customer" />
+      </section>
+
+      {canCustomerCancelBooking(booking.status) ? (
+        <CancelBookingForm
+          rentalId={booking.id}
+          reference={booking.reference}
+        />
+      ) : null}
     </div>
   );
 }

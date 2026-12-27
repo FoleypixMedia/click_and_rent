@@ -29,6 +29,24 @@ values (
 
 set local role service_role;
 
+insert into public.rentals (id, customer_id, status, payment_status)
+values
+  (
+    '2a000000-0000-4000-8000-000000000101',
+    '2b000000-0000-4000-8000-000000000001',
+    'confirmed', 'unpaid'
+  ),
+  (
+    '2a000000-0000-4000-8000-000000000102',
+    '2b000000-0000-4000-8000-000000000001',
+    'confirmed', 'unpaid'
+  ),
+  (
+    '2a000000-0000-4000-8000-000000000103',
+    '2b000000-0000-4000-8000-000000000001',
+    'confirmed', 'unpaid'
+  );
+
 insert into public.equipment_units (id, equipment_id, serial_number, status)
 values
   ('2f000000-0000-4000-8000-000000000001', '2e000000-0000-4000-8000-000000000001', 'SEL-UNIT-1', 'available'),
@@ -90,11 +108,11 @@ begin
 
   -- A lapsed hold does not block either availability or assignment.
   insert into public.equipment_reservations (
-    equipment_unit_id, source_type, source_id,
+    equipment_unit_id, rental_id,
     reserved_from, reserved_to, status, hold_expires_at
   )
   values (
-    '2f000000-0000-4000-8000-000000000002', 'rental',
+    '2f000000-0000-4000-8000-000000000002',
     '2a000000-0000-4000-8000-000000000101',
     '2030-01-09 16:00+00', '2030-01-12 16:00+00', 'held', now() - interval '1 minute'
   );
@@ -112,7 +130,7 @@ begin
   end if;
 
   delete from public.equipment_reservations
-   where source_id = '2a000000-0000-4000-8000-000000000101';
+   where rental_id = '2a000000-0000-4000-8000-000000000101';
 end $$;
 
 -- Exact assignment catches cases that per-window and intersection counts miss
@@ -126,17 +144,17 @@ begin
   -- Unit 2 is blocked only in the tails: [Jan 10, Jan 11) and [Jan 13, Jan 14)
   -- in Manila civil days. Unit 1 is free throughout.
   insert into public.equipment_reservations (
-    equipment_unit_id, source_type, source_id,
+    equipment_unit_id, rental_id,
     reserved_from, reserved_to, status, hold_expires_at
   )
   values
     (
-      '2f000000-0000-4000-8000-000000000002', 'rental',
+      '2f000000-0000-4000-8000-000000000002',
       '2a000000-0000-4000-8000-000000000102',
       '2030-01-09 16:00+00', '2030-01-10 16:00+00', 'confirmed', null
     ),
     (
-      '2f000000-0000-4000-8000-000000000002', 'rental',
+      '2f000000-0000-4000-8000-000000000002',
       '2a000000-0000-4000-8000-000000000103',
       '2030-01-12 16:00+00', '2030-01-13 16:00+00', 'confirmed', null
     );
@@ -166,7 +184,7 @@ begin
   end if;
 
   delete from public.equipment_reservations
-   where source_id in (
+   where rental_id in (
      '2a000000-0000-4000-8000-000000000102',
      '2a000000-0000-4000-8000-000000000103'
    );

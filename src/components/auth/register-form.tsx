@@ -10,6 +10,7 @@ import {
   AuthSwitch,
 } from "@/components/auth/auth-shell";
 import type { RegisterState } from "@/app/auth/register/action";
+import { signInHref } from "@/lib/auth/next";
 import {
   MIN_PASSWORD_LENGTH,
   passwordsMismatch,
@@ -24,11 +25,13 @@ import {
  */
 export function RegisterForm({
   action,
+  next = null,
 }: {
   action: (
     prevState: RegisterState | null,
     formData: FormData,
   ) => Promise<RegisterState>;
+  next?: string | null;
 }) {
   const [state, formAction, isPending] = useActionState(action, null);
   const [password, setPassword] = useState("");
@@ -43,7 +46,10 @@ export function RegisterForm({
   // new account to the surface for its role.
   useEffect(() => {
     if (!state?.data) return;
-    router.replace(state.data.role === "admin" ? "/admin" : "/equipment");
+    router.replace(
+      state.data.next ??
+        (state.data.role === "admin" ? "/admin" : "/equipment"),
+    );
     router.refresh();
   }, [state, router]);
 
@@ -57,6 +63,7 @@ export function RegisterForm({
       {state?.error ? <AuthError>{state.error}</AuthError> : null}
 
       <form action={formAction} className="space-y-5">
+        {next ? <input type="hidden" name="next" value={next} /> : null}
         <AuthField
           label="Full name"
           name="fullName"
@@ -123,12 +130,12 @@ export function RegisterForm({
   );
 }
 
-export function RegisterFooter() {
+export function RegisterFooter({ next = null }: { next?: string | null }) {
   return (
     <AuthSwitch
       prompt="Already have an account?"
       label="Sign In"
-      href="/auth/sign-in"
+      href={signInHref(next)}
     />
   );
 }

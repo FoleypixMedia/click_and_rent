@@ -1,7 +1,8 @@
 # ADR-0005: Unit-level reservation ledger for equipment availability
 
 ## Status
-Accepted (2026-12-20).
+Accepted (2026-12-20). Reservation ownership and booking-lifecycle RPCs are
+updated by [ADR-0007](0007-rental-booking-submission-and-status-events.md).
 
 ## Context
 SCRUM-25 requires availability to reflect confirmed and held reservations per

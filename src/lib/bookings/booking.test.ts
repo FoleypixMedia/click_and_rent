@@ -31,8 +31,10 @@ function booking(overrides: Partial<Booking> = {}): Booking {
     reference: "CR-AB12-CD34",
     status: "confirmed",
     paymentStatus: "paid",
+    holdExpiresAt: null,
     createdAt: "2026-12-20T10:00:00.000Z",
     items: [item()],
+    events: [],
     ...overrides,
   };
 }
@@ -43,6 +45,7 @@ function rawRow(overrides: Record<string, unknown> = {}) {
     reference: "CR-AB12-CD34",
     status: "confirmed",
     payment_status: "paid",
+    hold_expires_at: null,
     created_at: "2026-12-20T10:00:00.000Z",
     rental_items: [
       {
@@ -53,6 +56,17 @@ function rawRow(overrides: Record<string, unknown> = {}) {
         quantity: 2,
         start_date: "2030-01-10",
         end_date: "2030-01-12",
+      },
+    ],
+    rental_status_events: [
+      {
+        id: "event-1",
+        from_status: null,
+        to_status: "confirmed",
+        actor_id: "customer-1",
+        actor_role: "customer",
+        note: null,
+        created_at: "2026-12-20T10:00:00.000Z",
       },
     ],
     ...overrides,
@@ -91,6 +105,7 @@ describe("parseBooking", () => {
       reference: "CR-AB12-CD34",
       status: "confirmed",
       paymentStatus: "paid",
+      holdExpiresAt: null,
       createdAt: "2026-12-20T10:00:00.000Z",
       items: [
         {
@@ -103,7 +118,54 @@ describe("parseBooking", () => {
           endDate: "2030-01-12",
         },
       ],
+      events: [
+        {
+          id: "event-1",
+          fromStatus: null,
+          toStatus: "confirmed",
+          actorId: "customer-1",
+          actorRole: "customer",
+          note: null,
+          createdAt: "2026-12-20T10:00:00.000Z",
+        },
+      ],
     });
+  });
+
+  it("parses a pending booking with hold expiry and sorts events chronologically", () => {
+    const parsed = parseBooking(
+      rawRow({
+        status: "pending",
+        payment_status: "unpaid",
+        hold_expires_at: "2026-12-21T10:00:00.000Z",
+        rental_status_events: [
+          {
+            id: "event-2",
+            from_status: "pending",
+            to_status: "pending",
+            actor_id: null,
+            actor_role: "system",
+            note: "later",
+            created_at: "2026-12-20T11:00:00.000Z",
+          },
+          {
+            id: "event-1",
+            from_status: null,
+            to_status: "pending",
+            actor_id: "customer-1",
+            actor_role: "customer",
+            note: null,
+            created_at: "2026-12-20T10:00:00.000Z",
+          },
+        ],
+      }),
+    );
+
+    expect(parsed?.holdExpiresAt).toBe("2026-12-21T10:00:00.000Z");
+    expect(parsed?.events.map((event) => event.id)).toEqual([
+      "event-1",
+      "event-2",
+    ]);
   });
 
   it("returns null for invalid fields", () => {
@@ -113,6 +175,40 @@ describe("parseBooking", () => {
     expect(parseBooking(rawRow({ reference: "cr-ab12-cd34" }))).toBeNull();
     expect(parseBooking(rawRow({ created_at: "not-a-date" }))).toBeNull();
     expect(parseBooking(rawRow({ rental_items: null }))).toBeNull();
+    expect(parseBooking(rawRow({ rental_status_events: null }))).toBeNull();
+    expect(parseBooking(rawRow({ hold_expires_at: "not-a-date" }))).toBeNull();
+    expect(
+      parseBooking(rawRow({ status: "pending", hold_expires_at: null })),
+    ).toBeNull();
+  });
+
+  it("returns null for invalid status events", () => {
+    const baseEvent = (
+      rawRow().rental_status_events as Array<Record<string, unknown>>
+    )[0]!;
+
+    expect(
+      parseBooking(
+        rawRow({ rental_status_events: [{ ...baseEvent, to_status: "held" }] }),
+      ),
+    ).toBeNull();
+    expect(
+      parseBooking(
+        rawRow({ rental_status_events: [{ ...baseEvent, actor_role: "bot" }] }),
+      ),
+    ).toBeNull();
+    expect(
+      parseBooking(
+        rawRow({ rental_status_events: [{ ...baseEvent, note: 42 }] }),
+      ),
+    ).toBeNull();
+    expect(
+      parseBooking(
+        rawRow({
+          rental_status_events: [{ ...baseEvent, created_at: "not-a-date" }],
+        }),
+      ),
+    ).toBeNull();
   });
 
   it("returns null for invalid item snapshots", () => {
