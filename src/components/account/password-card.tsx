@@ -1,13 +1,16 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useState } from "react";
 import {
   ACCOUNT_PRIMARY_BUTTON,
   AccountField,
 } from "@/components/account/account-field";
 import { FormError } from "@/components/account/form-error";
 import type { ChangePasswordState } from "@/app/account/action";
-import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
+import {
+  MIN_PASSWORD_LENGTH,
+  passwordsMismatch,
+} from "@/lib/auth/password";
 
 function KeyIcon() {
   return (
@@ -41,14 +44,28 @@ export function PasswordCard({
     formData: FormData,
   ) => Promise<ChangePasswordState>;
 }) {
-  const [state, formAction, isPending] = useActionState(action, null);
-  const formRef = useRef<HTMLFormElement>(null);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [state, formAction, isPending] = useActionState(
+    async (
+      prevState: ChangePasswordState | null,
+      formData: FormData,
+    ): Promise<ChangePasswordState> => {
+      const result = await action(prevState, formData);
+      if (!result.error) {
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+      }
+      return result;
+    },
+    null,
+  );
 
-  useEffect(() => {
-    if (state?.data) {
-      formRef.current?.reset();
-    }
-  }, [state]);
+  const confirmPasswordError = passwordsMismatch(newPassword, confirmPassword)
+    ? "New password and confirmation do not match."
+    : undefined;
 
   return (
     <section className="rounded-2xl border border-border bg-card p-7 sm:p-9">
@@ -61,8 +78,8 @@ export function PasswordCard({
             Change Password
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            Current-password confirmation is required. Passwords are never
-            displayed or logged.
+            Current-password confirmation is required. Passwords stay hidden
+            until you choose to show them and are never logged.
           </p>
         </div>
       </div>
@@ -82,13 +99,15 @@ export function PasswordCard({
         </p>
       ) : null}
 
-      <form ref={formRef} action={formAction} className="mt-6 space-y-5">
+      <form action={formAction} className="mt-6 space-y-5">
         <AccountField
           label="Current password"
           name="currentPassword"
           type="password"
           autoComplete="current-password"
           required
+          value={currentPassword}
+          onChange={setCurrentPassword}
           error={state?.fieldErrors?.currentPassword}
         />
         <AccountField
@@ -99,6 +118,8 @@ export function PasswordCard({
           required
           minLength={MIN_PASSWORD_LENGTH}
           helper="At least 8 characters."
+          value={newPassword}
+          onChange={setNewPassword}
           error={state?.fieldErrors?.newPassword}
         />
         <AccountField
@@ -108,7 +129,9 @@ export function PasswordCard({
           autoComplete="new-password"
           required
           minLength={MIN_PASSWORD_LENGTH}
-          error={state?.fieldErrors?.confirmPassword}
+          value={confirmPassword}
+          onChange={setConfirmPassword}
+          error={confirmPasswordError}
         />
 
         <div className="pt-1">

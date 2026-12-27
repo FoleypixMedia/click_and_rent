@@ -14,12 +14,17 @@
  * Signature matches Next.js server actions: `(prevState, formData)`.
  */
 import { createClient } from "@/lib/supabase/server";
+import { safeNextPath } from "@/lib/auth/next";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 
 type RegisterState =
   | {
       error: null;
-      data: { user: { id: string; email: string }; role: "customer" | "admin" };
+      data: {
+        user: { id: string; email: string };
+        role: "customer" | "admin";
+        next: string | null;
+      };
       fieldErrors?: Record<string, string>;
     }
   | {
@@ -39,6 +44,7 @@ export async function register(
   const phone = (formData.get("phone") as string ?? "").trim();
   const password = formData.get("password") as string ?? "";
   const confirmPassword = formData.get("confirmPassword") as string ?? "";
+  const next = safeNextPath(formData.get("next"));
 
   // --- Validation -----------------------------------------------------------
 
@@ -109,6 +115,7 @@ export async function register(
     data: {
       user: { id: data.user.id, email: data.user.email ?? email },
       role,
+      next,
     },
   };
 }

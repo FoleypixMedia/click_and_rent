@@ -149,6 +149,20 @@ export function parseAvailabilityDates(
   };
 }
 
+/**
+ * Inclusive number of rental days for two valid civil dates, or null when
+ * either date is malformed or the range is reversed.
+ */
+export function countInclusiveDays(
+  startDate: string,
+  endDate: string,
+): number | null {
+  const start = parseCivilDate(startDate);
+  const end = parseCivilDate(endDate);
+  if (start === null || end === null || end < start) return null;
+  return (end - start) / DAY_MS + 1;
+}
+
 const MONTH_NAMES = [
   "Jan",
   "Feb",
@@ -255,6 +269,9 @@ export function describeAvailability({
     statusLabel: "Status",
     statusValue: formatAvailabilityCounts(unitCounts.available, unitCounts.total),
   };
+  const chooseDatesButtonTitle = hasAvailableUnits
+    ? "Choose rental dates to add to cart"
+    : "Out of stock";
 
   if (state.status === "idle") {
     return {
@@ -263,7 +280,7 @@ export function describeAvailability({
       messageIsError: false,
       showSignInLink: false,
       markDatesInvalid: false,
-      buttonTitle: hasAvailableUnits ? "Cart coming soon" : "Out of stock",
+      buttonTitle: chooseDatesButtonTitle,
     };
   }
 
@@ -278,7 +295,7 @@ export function describeAvailability({
       messageIsError: false,
       showSignInLink: false,
       markDatesInvalid: false,
-      buttonTitle: hasAvailableUnits ? "Cart coming soon" : "Out of stock",
+      buttonTitle: chooseDatesButtonTitle,
     };
   }
 
@@ -320,7 +337,7 @@ export function describeAvailability({
       messageIsError: false,
       showSignInLink: false,
       markDatesInvalid: false,
-      buttonTitle: isAvailable ? "Cart coming soon" : "Unavailable for selected dates",
+      buttonTitle: isAvailable ? "Add to cart" : "Unavailable for selected dates",
     };
   }
 

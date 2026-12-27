@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BrandLockup } from "@/components/brand";
+import { CartLink } from "@/components/cart/cart-link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
 
@@ -16,25 +17,6 @@ const NAV_ITEMS = [
   { label: "Packages", href: "/#packages", match: "/packages" },
   { label: "About", href: "/#about", match: "/about" },
 ];
-
-function BagIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-4"
-    >
-      <path d="M6 2 4 6v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6l-2-4Z" />
-      <path d="M4 6h16" />
-      <path d="M16 10a4 4 0 0 1-8 0" />
-    </svg>
-  );
-}
 
 export function SiteHeader({
   current = "/",
@@ -74,13 +56,7 @@ export function SiteHeader({
         <div className="flex items-center gap-2 sm:gap-3">
           <ThemeToggle />
 
-          <Link
-            href="/cart"
-            className="hidden h-10 items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted sm:flex"
-          >
-            <BagIcon />
-            Cart
-          </Link>
+          <CartLink />
 
           {user ? (
             <UserMenu user={user} />

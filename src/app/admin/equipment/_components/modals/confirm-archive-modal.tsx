@@ -2,7 +2,7 @@
 
 import { Modal } from "@/components/admin/modal";
 import { secondaryButtonClass } from "@/components/admin/form-field";
-import type { AdminEquipment } from "../types";
+import type { AdminEquipment } from "../../types";
 
 const destructiveButtonClass =
   "inline-flex h-10 items-center justify-center rounded-lg border border-destructive bg-destructive px-5 text-sm font-semibold text-white transition-colors hover:bg-destructive/90";

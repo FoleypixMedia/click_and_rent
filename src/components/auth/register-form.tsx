@@ -1,16 +1,20 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AuthField } from "@/components/auth/auth-field";
 import {
   AuthError,
-  AuthField,
   AuthHeading,
   AuthSubmit,
   AuthSwitch,
 } from "@/components/auth/auth-shell";
 import type { RegisterState } from "@/app/auth/register/action";
-import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
+import { signInHref } from "@/lib/auth/next";
+import {
+  MIN_PASSWORD_LENGTH,
+  passwordsMismatch,
+} from "@/lib/auth/password";
 
 /**
  * Create-account form, matching the auth screenshot: full name, email,
@@ -21,20 +25,31 @@ import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
  */
 export function RegisterForm({
   action,
+  next = null,
 }: {
   action: (
     prevState: RegisterState | null,
     formData: FormData,
   ) => Promise<RegisterState>;
+  next?: string | null;
 }) {
   const [state, formAction, isPending] = useActionState(action, null);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const router = useRouter();
+
+  const confirmPasswordError = passwordsMismatch(password, confirmPassword)
+    ? "Password and confirmation do not match."
+    : undefined;
 
   // Auto-login is on, so a successful sign-up already has a session. Send the
   // new account to the surface for its role.
   useEffect(() => {
     if (!state?.data) return;
-    router.replace(state.data.role === "admin" ? "/admin" : "/equipment");
+    router.replace(
+      state.data.next ??
+        (state.data.role === "admin" ? "/admin" : "/equipment"),
+    );
     router.refresh();
   }, [state, router]);
 
@@ -48,6 +63,7 @@ export function RegisterForm({
       {state?.error ? <AuthError>{state.error}</AuthError> : null}
 
       <form action={formAction} className="space-y-5">
+        {next ? <input type="hidden" name="next" value={next} /> : null}
         <AuthField
           label="Full name"
           name="fullName"
@@ -81,6 +97,8 @@ export function RegisterForm({
           autoComplete="new-password"
           required
           minLength={MIN_PASSWORD_LENGTH}
+          value={password}
+          onChange={setPassword}
           error={state?.fieldErrors?.password}
         />
         <AuthField
@@ -91,7 +109,9 @@ export function RegisterForm({
           autoComplete="new-password"
           required
           minLength={MIN_PASSWORD_LENGTH}
-          error={state?.fieldErrors?.confirmPassword}
+          value={confirmPassword}
+          onChange={setConfirmPassword}
+          error={confirmPasswordError}
         />
 
         <div className="pt-3">
@@ -110,12 +130,12 @@ export function RegisterForm({
   );
 }
 
-export function RegisterFooter() {
+export function RegisterFooter({ next = null }: { next?: string | null }) {
   return (
     <AuthSwitch
       prompt="Already have an account?"
       label="Sign In"
-      href="/auth/sign-in"
+      href={signInHref(next)}
     />
   );
 }

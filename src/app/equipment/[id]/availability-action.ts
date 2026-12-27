@@ -14,24 +14,9 @@ import {
   parseAvailabilityDates,
   type AvailabilityCheckResult,
 } from "@/lib/equipment/availability";
+import { isRpcPermissionError } from "@/lib/supabase/rpc";
 import { createClient } from "@/lib/supabase/server";
-
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function rpcErrorField(error: unknown, field: "code" | "message"): string {
-  if (error && typeof error === "object" && field in error) {
-    return String((error as Record<string, unknown>)[field] ?? "");
-  }
-  return "";
-}
-
-function isPermissionError(error: unknown): boolean {
-  return (
-    rpcErrorField(error, "code") === "42501" ||
-    rpcErrorField(error, "message").toLowerCase().includes("permission denied")
-  );
-}
+import { isUuid } from "@/lib/validation";
 
 export async function fetchEquipmentAvailability(input: {
   equipmentId: string;
@@ -40,7 +25,7 @@ export async function fetchEquipmentAvailability(input: {
 }): Promise<AvailabilityCheckResult> {
   const equipmentId =
     typeof input?.equipmentId === "string" ? input.equipmentId.trim() : "";
-  if (!UUID_PATTERN.test(equipmentId)) {
+  if (!isUuid(equipmentId)) {
     return {
       ok: false,
       reason: "unavailable",
@@ -73,7 +58,7 @@ export async function fetchEquipmentAvailability(input: {
   });
 
   if (error) {
-    return isPermissionError(error)
+    return isRpcPermissionError(error)
       ? {
           ok: false,
           reason: "signIn",

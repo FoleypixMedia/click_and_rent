@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { FieldError } from "@/components/feedback/field-error";
+import { PasswordVisibilityToggle } from "@/components/forms/password-visibility-toggle";
 
 /**
  * Account-area field styled like the profile mock: normal-case label, soft
@@ -32,6 +33,8 @@ export function AccountField({
   helper?: ReactNode;
   error?: string;
 }) {
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const isPassword = type === "password";
   const errorId = `${name}-error`;
   return (
     <div>
@@ -41,27 +44,39 @@ export function AccountField({
       >
         {label}
       </label>
-      <input
-        id={name}
-        name={name}
-        type={type}
-        defaultValue={defaultValue}
-        value={value}
-        onChange={
-          onChange ? (event) => onChange(event.target.value) : undefined
-        }
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        required={required}
-        minLength={minLength}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
-        className={`mt-2 h-11 w-full rounded-lg bg-muted/50 px-4 text-sm text-foreground transition-colors placeholder:text-muted-foreground/60 focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:outline-none ${
-          error
-            ? "border-destructive focus-visible:ring-destructive"
-            : "border-border"
-        }`}
-      />
+      <div className="relative mt-2">
+        <input
+          id={name}
+          name={name}
+          type={isPassword && passwordVisible ? "text" : type}
+          defaultValue={defaultValue}
+          value={value}
+          onChange={
+            onChange ? (event) => onChange(event.target.value) : undefined
+          }
+          placeholder={placeholder}
+          autoComplete={autoComplete}
+          required={required}
+          minLength={minLength}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          className={`h-11 w-full rounded-lg bg-muted/50 px-4 text-sm text-foreground transition-colors placeholder:text-muted-foreground/60 focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:outline-none ${
+            isPassword ? "pr-12" : ""
+          } ${
+            error
+              ? "border-destructive focus-visible:ring-destructive"
+              : "border-border"
+          }`}
+        />
+        {isPassword ? (
+          <PasswordVisibilityToggle
+            visible={passwordVisible}
+            onToggle={() => setPasswordVisible((visible) => !visible)}
+            controlsId={name}
+            label={label}
+          />
+        ) : null}
+      </div>
       {error ? <FieldError id={errorId}>{error}</FieldError> : null}
       {helper && !error ? (
         <p className="mt-2 text-xs text-muted-foreground">{helper}</p>

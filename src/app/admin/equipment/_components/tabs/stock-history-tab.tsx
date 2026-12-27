@@ -2,7 +2,7 @@
 
 import { formatDateTime } from "@/lib/equipment/format";
 import { describeUnitChange, unitStatusBadgeClass } from "@/lib/equipment/units";
-import type { AdminUnitEvent } from "../types";
+import type { AdminUnitEvent } from "../../types";
 
 export function StockHistoryTab({ events }: { events: AdminUnitEvent[] }) {
   if (events.length === 0) {

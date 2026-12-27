@@ -1,9 +1,29 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  passwordsMismatch,
   passwordUpdateErrorMessage,
   signOutOtherSessions,
 } from "@/lib/auth/password";
+
+describe("passwordsMismatch", () => {
+  it("stays quiet while confirmation is empty", () => {
+    expect(passwordsMismatch("Secret-123", "")).toBe(false);
+  });
+
+  it("accepts an exact confirmation", () => {
+    expect(passwordsMismatch("Secret-123", "Secret-123")).toBe(false);
+  });
+
+  it("flags a different confirmation", () => {
+    expect(passwordsMismatch("Secret-123", "Secret-124")).toBe(true);
+  });
+
+  it("compares case and whitespace exactly", () => {
+    expect(passwordsMismatch("Secret-123", "secret-123")).toBe(true);
+    expect(passwordsMismatch("Secret-123", "Secret-123 ")).toBe(true);
+  });
+});
 
 describe("passwordUpdateErrorMessage", () => {
   it("maps the same-password code", () => {

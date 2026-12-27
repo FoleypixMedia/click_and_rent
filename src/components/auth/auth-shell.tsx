@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/brand";
-import { FieldError } from "@/components/feedback/field-error";
 
 /**
  * Shared frame for the authentication screens.
@@ -75,60 +74,6 @@ export function AuthSuccess({ children }: { children: ReactNode }) {
       className="mb-6 border border-accent/40 bg-accent/10 px-4 py-3 text-sm text-accent"
     >
       {children}
-    </div>
-  );
-}
-
-export function AuthField({
-  label,
-  labelAction,
-  name,
-  type = "text",
-  placeholder,
-  autoComplete,
-  required = false,
-  minLength,
-  error,
-}: {
-  label: string;
-  labelAction?: ReactNode;
-  name: string;
-  type?: "text" | "email" | "tel" | "password";
-  placeholder?: string;
-  autoComplete?: string;
-  required?: boolean;
-  minLength?: number;
-  error?: string;
-}) {
-  const errorId = `${name}-error`;
-  return (
-    <div className="block">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <label
-          htmlFor={name}
-          className="block text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase"
-        >
-          {label}
-        </label>
-        {labelAction}
-      </div>
-      <input
-        id={name}
-        name={name}
-        type={type}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        required={required}
-        minLength={minLength}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
-        className={`h-11 w-full rounded-lg bg-input px-4 text-sm text-foreground transition-colors placeholder:text-muted-foreground/60 focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:outline-none ${
-          error
-            ? "border-destructive focus-visible:ring-destructive"
-            : "border-border"
-        }`}
-      />
-      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
     </div>
   );
 }
