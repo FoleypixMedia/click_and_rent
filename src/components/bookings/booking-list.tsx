@@ -14,9 +14,9 @@ import { formatSelectedDates } from "@/lib/equipment/availability";
 import { formatCurrency } from "@/lib/equipment/format";
 
 function BookingCard({ booking }: { booking: Booking }) {
-  const window = bookingWindow(booking.items);
-  const datesLabel = window
-    ? formatSelectedDates(window.startDate, window.endDate)
+  const rentalWindow = bookingWindow(booking.items);
+  const rentalWindowLabel = rentalWindow
+    ? formatSelectedDates(rentalWindow.startDate, rentalWindow.endDate)
     : null;
   const unitCount = bookingUnitCount(booking.items);
   const total = bookingTotal(booking.items);
@@ -44,10 +44,10 @@ function BookingCard({ booking }: { booking: Booking }) {
       <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-            Rental dates
+            Rental window
           </dt>
           <dd className="mt-1 font-medium text-foreground">
-            {datesLabel ?? "—"}
+            {rentalWindowLabel ?? "—"}
           </dd>
         </div>
         <div>

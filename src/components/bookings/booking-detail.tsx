@@ -68,9 +68,9 @@ function RentalItemCard({ item }: { item: RentalItem }) {
 }
 
 export function BookingDetail({ booking }: { booking: Booking }) {
-  const window = bookingWindow(booking.items);
-  const datesLabel = window
-    ? formatSelectedDates(window.startDate, window.endDate)
+  const rentalWindow = bookingWindow(booking.items);
+  const rentalWindowLabel = rentalWindow
+    ? formatSelectedDates(rentalWindow.startDate, rentalWindow.endDate)
     : null;
   const total = bookingTotal(booking.items);
 
@@ -119,7 +119,7 @@ export function BookingDetail({ booking }: { booking: Booking }) {
           label="Payment status"
           value={PAYMENT_STATUS_LABELS[booking.paymentStatus]}
         />
-        <SummaryCard label="Rental dates" value={datesLabel ?? "—"} />
+        <SummaryCard label="Rental window" value={rentalWindowLabel ?? "—"} />
         <SummaryCard
           label="Booked"
           value={formatDateTime(booking.createdAt)}

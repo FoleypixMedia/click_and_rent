@@ -244,7 +244,7 @@ describe("splitBookingHistory", () => {
     items: [item({ startDate: "2029-06-01", endDate: "2029-06-02" })],
   });
 
-  it("separates Current and Past and orders each by rental dates", () => {
+  it("separates Current and Past and orders each by Rental window", () => {
     const history = splitBookingHistory([
       currentLater,
       pastOld,

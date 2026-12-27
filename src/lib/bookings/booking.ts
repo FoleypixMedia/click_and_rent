@@ -11,6 +11,7 @@ import { countInclusiveDays } from "@/lib/equipment/availability";
 import {
   isBookingStatus,
   isCurrentBookingStatus,
+  isPastBookingStatus,
   isPaymentStatus,
   type BookingStatus,
   type PaymentStatus,
@@ -252,7 +253,7 @@ export function splitBookingHistory(
     });
 
   const past = bookings
-    .filter((booking) => !isCurrentBookingStatus(booking.status))
+    .filter((booking) => isPastBookingStatus(booking.status))
     .sort((a, b) => {
       const byEnd = pastEndDate(b).localeCompare(pastEndDate(a));
       return byEnd !== 0 ? byEnd : createdAtDesc(a, b);
