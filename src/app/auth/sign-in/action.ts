@@ -7,6 +7,7 @@
  * an email is registered. The role is read from the signed JWT's app metadata
  * (mirrored by the profiles trigger), never from user-editable metadata.
  */
+import { safeNextPath } from "@/lib/auth/next";
 import { createClient } from "@/lib/supabase/server";
 
 export type SignInState =
@@ -15,6 +16,7 @@ export type SignInState =
       data: {
         user: { id: string; email: string };
         role: "customer" | "admin";
+        next: string | null;
       };
       fieldErrors?: Record<string, string>;
     }
@@ -32,6 +34,7 @@ export async function signIn(
 ): Promise<SignInState> {
   const email = ((formData.get("email") as string) ?? "").trim().toLowerCase();
   const password = (formData.get("password") as string) ?? "";
+  const next = safeNextPath(formData.get("next"));
   const fieldErrors: Record<string, string> = {};
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -64,6 +67,7 @@ export async function signIn(
     data: {
       user: { id: data.user.id, email: data.user.email ?? email },
       role,
+      next,
     },
   };
 }

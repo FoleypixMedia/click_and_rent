@@ -41,6 +41,29 @@ values
 
 set local role service_role;
 
+insert into public.rentals (id, customer_id, status, payment_status)
+select
+  id,
+  '3b000000-0000-4000-8000-000000000001',
+  'confirmed',
+  'unpaid'
+from unnest(array[
+  '3a000000-0000-4000-8000-000000000010'::uuid,
+  '3a000000-0000-4000-8000-000000000011'::uuid,
+  '3a000000-0000-4000-8000-000000000012'::uuid,
+  '3a000000-0000-4000-8000-000000000013'::uuid,
+  '3a000000-0000-4000-8000-000000000014'::uuid,
+  '3a000000-0000-4000-8000-000000000015'::uuid,
+  '3a000000-0000-4000-8000-000000000016'::uuid,
+  '3a000000-0000-4000-8000-000000000017'::uuid,
+  '3a000000-0000-4000-8000-000000000018'::uuid,
+  '3a000000-0000-4000-8000-000000000019'::uuid,
+  '3a000000-0000-4000-8000-000000000020'::uuid,
+  '3a000000-0000-4000-8000-000000000021'::uuid,
+  '3a000000-0000-4000-8000-000000000022'::uuid,
+  '3a000000-0000-4000-8000-000000000099'::uuid
+]) as ids(id);
+
 insert into public.equipment_units (id, equipment_id, serial_number, status)
 values
   ('3f000000-0000-4000-8000-000000000001', '3e000000-0000-4000-8000-000000000001', 'ATOMIC-CAM-1', 'available'),
@@ -89,43 +112,43 @@ begin
   v_cases := jsonb_build_array(
     jsonb_build_object(
       'sql', format(
-        'select public.hold_equipment_selection(%L, %L, %L::jsonb, now() + interval ''1 hour'')',
-        'walk_in', '3a000000-0000-4000-8000-000000000099', v_camera_line::text
+        'select public.hold_equipment_selection(%L, %L::jsonb, now() + interval ''1 hour'')',
+        '3a000000-0000-4000-8000-000000000098', v_camera_line::text
       ),
-      'error', 'Source type must be rental or service_booking.'
+      'error', 'Booking not found.'
     ),
     jsonb_build_object(
       'sql', format(
-        'select public.hold_equipment_selection(%L, %L, %L::jsonb, now() + interval ''1 hour'')',
-        'rental', null, v_camera_line::text
+        'select public.hold_equipment_selection(%L, %L::jsonb, now() + interval ''1 hour'')',
+        null, v_camera_line::text
       ),
-      'error', 'Source id is required.'
+      'error', 'Booking id is required.'
     ),
     jsonb_build_object(
       'sql', format(
-        'select public.hold_equipment_selection(%L, %L, %L::jsonb, now() + interval ''1 hour'')',
-        'rental', '3a000000-0000-4000-8000-000000000099', '{}'
+        'select public.hold_equipment_selection(%L, %L::jsonb, now() + interval ''1 hour'')',
+        '3a000000-0000-4000-8000-000000000099', '{}'
       ),
       'error', 'Selection lines must be a JSON array.'
     ),
     jsonb_build_object(
       'sql', format(
-        'select public.hold_equipment_selection(%L, %L, %L::jsonb, now() + interval ''1 hour'')',
-        'rental', '3a000000-0000-4000-8000-000000000099', '[]'
+        'select public.hold_equipment_selection(%L, %L::jsonb, now() + interval ''1 hour'')',
+        '3a000000-0000-4000-8000-000000000099', '[]'
       ),
       'error', 'Selection must include between 1 and 50 lines.'
     ),
     jsonb_build_object(
       'sql', format(
-        'select public.hold_equipment_selection(%L, %L, %L::jsonb, now() + interval ''1 hour'')',
-        'rental', '3a000000-0000-4000-8000-000000000099', v_many_lines::text
+        'select public.hold_equipment_selection(%L, %L::jsonb, now() + interval ''1 hour'')',
+        '3a000000-0000-4000-8000-000000000099', v_many_lines::text
       ),
       'error', 'Selection must include between 1 and 50 lines.'
     ),
     jsonb_build_object(
       'sql', format(
-        'select public.hold_equipment_selection(%L, %L, %L::jsonb, now() + interval ''1 hour'')',
-        'rental', '3a000000-0000-4000-8000-000000000099',
+        'select public.hold_equipment_selection(%L, %L::jsonb, now() + interval ''1 hour'')',
+        '3a000000-0000-4000-8000-000000000099',
         jsonb_build_array(
           jsonb_build_object(
             'reserved_from', '2030-03-01 09:00+00',
@@ -138,8 +161,8 @@ begin
     ),
     jsonb_build_object(
       'sql', format(
-        'select public.hold_equipment_selection(%L, %L, %L::jsonb, now() + interval ''1 hour'')',
-        'rental', '3a000000-0000-4000-8000-000000000099',
+        'select public.hold_equipment_selection(%L, %L::jsonb, now() + interval ''1 hour'')',
+        '3a000000-0000-4000-8000-000000000099',
         jsonb_build_array(
           jsonb_build_object(
             'equipment_id', v_camera,
@@ -153,8 +176,8 @@ begin
     ),
     jsonb_build_object(
       'sql', format(
-        'select public.hold_equipment_selection(%L, %L, %L::jsonb, now() + interval ''1 hour'')',
-        'rental', '3a000000-0000-4000-8000-000000000099',
+        'select public.hold_equipment_selection(%L, %L::jsonb, now() + interval ''1 hour'')',
+        '3a000000-0000-4000-8000-000000000099',
         jsonb_build_array(
           jsonb_build_object(
             'equipment_id', v_camera,
@@ -168,8 +191,8 @@ begin
     ),
     jsonb_build_object(
       'sql', format(
-        'select public.hold_equipment_selection(%L, %L, %L::jsonb, now() + interval ''1 hour'')',
-        'rental', '3a000000-0000-4000-8000-000000000099',
+        'select public.hold_equipment_selection(%L, %L::jsonb, now() + interval ''1 hour'')',
+        '3a000000-0000-4000-8000-000000000099',
         jsonb_build_array(
           jsonb_build_object(
             'equipment_id', v_camera,
@@ -183,22 +206,22 @@ begin
     ),
     jsonb_build_object(
       'sql', format(
-        'select public.hold_equipment_selection(%L, %L, %L::jsonb, null)',
-        'rental', '3a000000-0000-4000-8000-000000000099', v_camera_line::text
+        'select public.hold_equipment_selection(%L, %L::jsonb, null)',
+        '3a000000-0000-4000-8000-000000000099', v_camera_line::text
       ),
       'error', 'Hold expiry must be in the future.'
     ),
     jsonb_build_object(
       'sql', format(
-        'select public.hold_equipment_selection(%L, %L, %L::jsonb, now() - interval ''1 minute'')',
-        'rental', '3a000000-0000-4000-8000-000000000099', v_camera_line::text
+        'select public.hold_equipment_selection(%L, %L::jsonb, now() - interval ''1 minute'')',
+        '3a000000-0000-4000-8000-000000000099', v_camera_line::text
       ),
       'error', 'Hold expiry must be in the future.'
     ),
     jsonb_build_object(
       'sql', format(
-        'select public.confirm_equipment_selection(%L, %L, %L::jsonb)',
-        'rental', '3a000000-0000-4000-8000-000000000099',
+        'select public.confirm_equipment_selection(%L, %L::jsonb)',
+        '3a000000-0000-4000-8000-000000000099',
         jsonb_build_array(
           jsonb_build_object(
             'equipment_id', v_archived,
@@ -212,8 +235,8 @@ begin
     ),
     jsonb_build_object(
       'sql', format(
-        'select public.confirm_equipment_selection(%L, %L, %L::jsonb)',
-        'rental', '3a000000-0000-4000-8000-000000000099',
+        'select public.confirm_equipment_selection(%L, %L::jsonb)',
+        '3a000000-0000-4000-8000-000000000099',
         jsonb_build_array(
           jsonb_build_object(
             'equipment_id', v_unknown,
@@ -268,21 +291,20 @@ begin
   -- but line B can only use unit 1. Naive first-fit would give unit 1 to A and
   -- then fail B; exact matching must move A to another unit.
   insert into public.equipment_reservations (
-    equipment_unit_id, source_type, source_id,
+    equipment_unit_id, rental_id,
     reserved_from, reserved_to, status, hold_expires_at
   )
   values
     (
-      v_unit_2, 'rental', v_fixture_source,
+      v_unit_2, v_fixture_source,
       '2030-03-03 09:00+00', '2030-03-04 09:00+00', 'confirmed', null
     ),
     (
-      v_unit_3, 'rental', v_fixture_source,
+      v_unit_3, v_fixture_source,
       '2030-03-03 09:00+00', '2030-03-04 09:00+00', 'confirmed', null
     );
 
   v_holds := public.hold_equipment_selection(
-    'rental',
     v_hold_source,
     jsonb_build_array(
       jsonb_build_object(
@@ -308,8 +330,7 @@ begin
     select 1
       from jsonb_array_elements(v_holds) e
      where e->>'status' <> 'held'
-        or e->>'source_type' <> 'rental'
-        or e->>'source_id' <> v_hold_source::text
+        or e->>'rental_id' <> v_hold_source::text
         or nullif(e->>'hold_expires_at', '') is null
   ) then
     raise exception 'held selection rows must carry source, status, and expiry (got %)', v_holds;
@@ -332,7 +353,7 @@ begin
       v_b_unit;
   end if;
 
-  v_rows := public.confirm_equipment_reservations('rental', v_hold_source);
+  v_rows := public.confirm_equipment_reservations(v_hold_source);
   if jsonb_array_length(v_rows) <> 2
      or exists (
        select 1
@@ -343,8 +364,8 @@ begin
     raise exception 'selection holds must confirm through the existing lifecycle (got %)', v_rows;
   end if;
 
-  perform public.release_equipment_reservations('rental', v_hold_source, 'cancelled');
-  perform public.release_equipment_reservations('rental', v_fixture_source, 'cancelled');
+  perform public.release_equipment_reservations(v_hold_source, 'cancelled');
+  perform public.release_equipment_reservations(v_fixture_source, 'cancelled');
 end $$;
 
 -- A single booking cannot reuse one unit across disjoint lines -----------------
@@ -357,7 +378,6 @@ declare
   v_distinct_units integer;
 begin
   v_holds := public.hold_equipment_selection(
-    'rental',
     v_source,
     jsonb_build_array(
       jsonb_build_object(
@@ -387,7 +407,7 @@ begin
     raise exception 'disjoint selection lines must still allocate distinct units (got %)', v_holds;
   end if;
 
-  perform public.release_equipment_reservations('rental', v_source, 'cancelled');
+  perform public.release_equipment_reservations(v_source, 'cancelled');
 end $$;
 
 -- Multi-equipment selection and all-or-nothing failure -------------------------
@@ -404,7 +424,6 @@ declare
   v_rows bigint;
 begin
   v_holds := public.hold_equipment_selection(
-    'rental',
     v_multi_source,
     jsonb_build_array(
       jsonb_build_object(
@@ -452,13 +471,12 @@ begin
     raise exception 'multi-equipment selection rows must keep their line windows (got %)', v_holds;
   end if;
 
-  perform public.release_equipment_reservations('rental', v_multi_source, 'cancelled');
+  perform public.release_equipment_reservations(v_multi_source, 'cancelled');
 
   -- First line is feasible, second equipment line asks for 2 units but only
   -- 1 is available; the whole call must roll back and leave no reservation.
   begin
     perform public.confirm_equipment_selection(
-      'rental',
       v_fail_source,
       jsonb_build_array(
         jsonb_build_object(
@@ -486,8 +504,7 @@ begin
 
   select count(*) into v_rows
     from public.equipment_reservations
-   where source_type = 'rental'
-     and source_id = v_fail_source;
+   where rental_id = v_fail_source;
   if v_rows <> 0 then
     raise exception 'failed selection must not leave partial reservations (got % rows)', v_rows;
   end if;
@@ -496,7 +513,6 @@ begin
   -- cannot both be assigned it together.
   begin
     perform public.hold_equipment_selection(
-      'rental',
       v_joint_source,
       jsonb_build_array(
         jsonb_build_object(
@@ -525,8 +541,7 @@ begin
 
   select count(*) into v_rows
     from public.equipment_reservations
-   where source_type = 'rental'
-     and source_id = v_joint_source;
+   where rental_id = v_joint_source;
   if v_rows <> 0 then
     raise exception 'infeasible selection must not leave reservations (got % rows)', v_rows;
   end if;
@@ -552,7 +567,6 @@ declare
   v_count bigint;
 begin
   perform public.hold_equipment_selection(
-    'rental',
     v_duplicate_source,
     jsonb_build_array(
       jsonb_build_object(
@@ -567,7 +581,6 @@ begin
 
   begin
     perform public.hold_equipment_selection(
-      'rental',
       v_duplicate_source,
       jsonb_build_array(
         jsonb_build_object(
@@ -590,18 +603,16 @@ begin
 
   select count(*) into v_count
     from public.equipment_reservations
-   where source_type = 'rental'
-     and source_id = v_duplicate_source;
+   where rental_id = v_duplicate_source;
   if v_count <> 1 then
     raise exception 'duplicate source must not add reservations (got %)', v_count;
   end if;
 
-  perform public.release_equipment_reservations('rental', v_duplicate_source, 'cancelled');
+  perform public.release_equipment_reservations(v_duplicate_source, 'cancelled');
 
   -- A lapsed hold owned by the same source on another model must also be
   -- cleaned instead of blocking the booking's new selection.
   perform public.hold_equipment_selection(
-    'rental',
     v_other_lapsed_source,
     jsonb_build_array(
       jsonb_build_object(
@@ -616,11 +627,9 @@ begin
 
   update public.equipment_reservations
      set hold_expires_at = now() - interval '1 minute'
-   where source_type = 'rental'
-     and source_id = v_other_lapsed_source;
+   where rental_id = v_other_lapsed_source;
 
   v_rows := public.hold_equipment_selection(
-    'rental',
     v_other_lapsed_source,
     jsonb_build_array(
       jsonb_build_object(
@@ -641,20 +650,18 @@ begin
   select r.status, r.hold_expires_at into v_other_status, v_expiry
     from public.equipment_reservations r
     join public.equipment_units u on u.id = r.equipment_unit_id
-   where r.source_type = 'rental'
-     and r.source_id = v_other_lapsed_source
+   where r.rental_id = v_other_lapsed_source
      and u.equipment_id = v_camera;
   if v_other_status <> 'expired' or v_expiry is not null then
     raise exception 'lapsed cross-model hold must be marked expired and clear expiry (got % / %)',
       v_other_status, v_expiry;
   end if;
 
-  perform public.release_equipment_reservations('rental', v_other_lapsed_source, 'cancelled');
+  perform public.release_equipment_reservations(v_other_lapsed_source, 'cancelled');
 
   -- A lapsed hold is cleaned up before allocation, so a new confirmation can
   -- take the freed unit for the same window.
   perform public.hold_equipment_selection(
-    'rental',
     v_lapsed_source,
     jsonb_build_array(
       jsonb_build_object(
@@ -669,11 +676,9 @@ begin
 
   update public.equipment_reservations
      set hold_expires_at = now() - interval '1 minute'
-   where source_type = 'rental'
-     and source_id = v_lapsed_source;
+   where rental_id = v_lapsed_source;
 
   v_rows := public.confirm_equipment_selection(
-    'rental',
     v_takeover_source,
     jsonb_build_array(
       jsonb_build_object(
@@ -693,18 +698,16 @@ begin
 
   select status, hold_expires_at into v_status, v_expiry
     from public.equipment_reservations
-   where source_type = 'rental'
-     and source_id = v_lapsed_source;
+   where rental_id = v_lapsed_source;
   if v_status <> 'expired' or v_expiry is not null then
     raise exception 'lapsed hold must be marked expired and clear expiry (got % / %)',
       v_status, v_expiry;
   end if;
 
-  perform public.release_equipment_reservations('rental', v_takeover_source, 'cancelled');
+  perform public.release_equipment_reservations(v_takeover_source, 'cancelled');
 
   -- Competing confirmations for the last light unit: only one can claim it.
   v_rows := public.confirm_equipment_selection(
-    'rental',
     v_winner_source,
     jsonb_build_array(
       jsonb_build_object(
@@ -721,7 +724,6 @@ begin
 
   begin
     perform public.confirm_equipment_selection(
-      'rental',
       v_loser_source,
       jsonb_build_array(
         jsonb_build_object(
@@ -743,7 +745,6 @@ begin
 
   begin
     perform public.hold_equipment_selection(
-      'rental',
       v_hold_loser_source,
       jsonb_build_array(
         jsonb_build_object(
@@ -766,16 +767,14 @@ begin
 
   select count(*) into v_count
     from public.equipment_reservations
-   where source_type = 'rental'
-     and source_id in (v_loser_source, v_hold_loser_source);
+   where rental_id in (v_loser_source, v_hold_loser_source);
   if v_count <> 0 then
     raise exception 'failed competitors must not create reservations (got %)', v_count;
   end if;
 
   select count(*) into v_count
     from public.equipment_reservations
-   where source_type = 'rental'
-     and source_id = v_winner_source
+   where rental_id = v_winner_source
      and status = 'confirmed';
   if v_count <> 1 then
     raise exception 'winner must keep exactly one confirmed reservation (got %)', v_count;
@@ -835,7 +834,7 @@ begin
 
   begin
     perform public.hold_equipment_selection(
-      'rental', v_source, v_lines, now() + interval '1 hour'
+      v_source, v_lines, now() + interval '1 hour'
     );
     raise exception 'customer must not call hold_equipment_selection';
   exception
@@ -843,7 +842,7 @@ begin
   end;
 
   begin
-    perform public.confirm_equipment_selection('rental', v_source, v_lines);
+    perform public.confirm_equipment_selection(v_source, v_lines);
     raise exception 'customer must not call confirm_equipment_selection';
   exception
     when insufficient_privilege then null;
@@ -851,7 +850,7 @@ begin
 
   begin
     perform public.hold_equipment_selection(
-      'rental', v_source,
+      v_source,
       jsonb_build_array(
         jsonb_build_object(
           'equipment_id', v_light,
@@ -898,7 +897,7 @@ declare
 begin
   begin
     perform public.hold_equipment_selection(
-      'rental', v_source, v_lines, now() + interval '1 hour'
+      v_source, v_lines, now() + interval '1 hour'
     );
     raise exception 'anon must not call hold_equipment_selection';
   exception
@@ -906,7 +905,7 @@ begin
   end;
 
   begin
-    perform public.confirm_equipment_selection('rental', v_source, v_lines);
+    perform public.confirm_equipment_selection(v_source, v_lines);
     raise exception 'anon must not call confirm_equipment_selection';
   exception
     when insufficient_privilege then null;

@@ -11,7 +11,7 @@ import {
   type BookingHistory,
 } from "@/lib/bookings/booking";
 import { formatSelectedDates } from "@/lib/equipment/availability";
-import { formatCurrency } from "@/lib/equipment/format";
+import { formatCurrency, formatDateTime } from "@/lib/equipment/format";
 
 function BookingCard({ booking }: { booking: Booking }) {
   const rentalWindow = bookingWindow(booking.items);
@@ -73,6 +73,15 @@ function BookingCard({ booking }: { booking: Booking }) {
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {booking.status === "pending" && booking.holdExpiresAt ? (
+        <p className="mt-4 rounded-lg border border-border bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+          Hold expires{" "}
+          <span className="font-semibold text-foreground">
+            {formatDateTime(booking.holdExpiresAt)}
+          </span>
+        </p>
       ) : null}
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">

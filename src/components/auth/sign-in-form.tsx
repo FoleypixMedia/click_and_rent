@@ -11,6 +11,7 @@ import {
   AuthSwitch,
 } from "@/components/auth/auth-shell";
 import type { SignInState } from "@/app/auth/sign-in/action";
+import { registerHref } from "@/lib/auth/next";
 
 /**
  * Sign-in form matching the comp: email, password, one full-width action.
@@ -20,18 +21,23 @@ import type { SignInState } from "@/app/auth/sign-in/action";
  */
 export function SignInForm({
   action,
+  next = null,
 }: {
   action: (
     prevState: SignInState | null,
     formData: FormData,
   ) => Promise<SignInState>;
+  next?: string | null;
 }) {
   const [state, formAction, isPending] = useActionState(action, null);
   const router = useRouter();
 
   useEffect(() => {
     if (!state?.data) return;
-    router.replace(state.data.role === "admin" ? "/admin" : "/equipment");
+    router.replace(
+      state.data.next ??
+        (state.data.role === "admin" ? "/admin" : "/equipment"),
+    );
     router.refresh();
   }, [state, router]);
 
@@ -45,6 +51,7 @@ export function SignInForm({
       {state?.error ? <AuthError>{state.error}</AuthError> : null}
 
       <form action={formAction} className="space-y-5">
+        {next ? <input type="hidden" name="next" value={next} /> : null}
         <AuthField
           label="Email address"
           name="email"
@@ -82,12 +89,12 @@ export function SignInForm({
   );
 }
 
-export function SignInFooter() {
+export function SignInFooter({ next = null }: { next?: string | null }) {
   return (
     <AuthSwitch
       prompt="Don't have an account?"
       label="Register"
-      href="/auth/register"
+      href={registerHref(next)}
     />
   );
 }

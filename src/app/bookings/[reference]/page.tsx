@@ -4,8 +4,12 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { SiteHeaderSession } from "@/components/site-header-session";
 import { Skeleton } from "@/components/feedback/skeleton";
-import { BookingDetail } from "@/components/bookings/booking-detail";
+import {
+  BookingDetail,
+  type BookingFlash,
+} from "@/components/bookings/booking-detail";
 import { BookingLoadError } from "@/components/bookings/booking-load-error";
+import { signInHref } from "@/lib/auth/next";
 import {
   BOOKING_SELECT,
   normalizeBookingReference,
@@ -24,9 +28,30 @@ type BookingDetailResult =
   | { status: "notFound" }
   | { status: "error" };
 
+type BookingSearchParams = Promise<{
+  submitted?: string | string[];
+  cancelled?: string | string[];
+  expired?: string | string[];
+}>;
+
+function isFlagSet(value: string | string[] | undefined): boolean {
+  return Array.isArray(value) ? value.includes("1") : value === "1";
+}
+
+function flashFromQuery(
+  query: Awaited<BookingSearchParams>,
+): BookingFlash | null {
+  if (isFlagSet(query.submitted)) return "submitted";
+  if (isFlagSet(query.cancelled)) return "cancelled";
+  if (isFlagSet(query.expired)) return "expired";
+  return null;
+}
+
 async function loadBooking(referenceParam: string): Promise<BookingDetailResult> {
   // Session cookies and the live database cannot be prerendered.
   await connection();
+
+  const reference = normalizeBookingReference(referenceParam);
 
   const supabase = await createClient();
   const {
@@ -34,11 +59,20 @@ async function loadBooking(referenceParam: string): Promise<BookingDetailResult>
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/auth/sign-in");
+    redirect(
+      signInHref(reference ? `/bookings/${reference}` : "/bookings"),
+    );
   }
 
-  const reference = normalizeBookingReference(referenceParam);
   if (!reference) return { status: "notFound" };
+
+  const { error: sweepError } = await supabase.rpc(
+    "expire_lapsed_rental_bookings",
+  );
+  if (sweepError) {
+    console.error("Booking expiry sweep failed", sweepError);
+    return { status: "error" };
+  }
 
   const { data, error } = await supabase
     .from("rentals")
@@ -56,11 +90,17 @@ async function loadBooking(referenceParam: string): Promise<BookingDetailResult>
   return { status: "ready", booking };
 }
 
-async function BookingDetailLoader({ reference }: { reference: string }) {
+async function BookingDetailLoader({
+  reference,
+  flash,
+}: {
+  reference: string;
+  flash: BookingFlash | null;
+}) {
   const result = await loadBooking(reference);
   if (result.status === "notFound") notFound();
   if (result.status === "error") return <BookingLoadError />;
-  return <BookingDetail booking={result.booking} />;
+  return <BookingDetail booking={result.booking} flash={flash} />;
 }
 
 function BookingDetailSkeleton() {
@@ -89,12 +129,14 @@ function BookingDetailSkeleton() {
   );
 }
 
-// Dynamic params are runtime data under Cache Components, so they are read
-// inside the Suspense boundary.
+// Dynamic params and search params are runtime data under Cache Components,
+// so they are read inside the Suspense boundary.
 export default function BookingDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ reference: string }>;
+  searchParams: BookingSearchParams;
 }) {
   return (
     <div className="flex flex-1 flex-col">
@@ -102,9 +144,14 @@ export default function BookingDetailPage({
 
       <main className="mx-auto w-full max-w-[900px] flex-1 px-6 py-12">
         <Suspense fallback={<BookingDetailSkeleton />}>
-          {params.then(({ reference }) => (
-            <BookingDetailLoader reference={reference} />
-          ))}
+          {params.then(({ reference }) =>
+            searchParams.then((query) => (
+              <BookingDetailLoader
+                reference={reference}
+                flash={flashFromQuery(query)}
+              />
+            )),
+          )}
         </Suspense>
       </main>
     </div>

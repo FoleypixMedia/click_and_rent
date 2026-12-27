@@ -1,6 +1,7 @@
 /**
- * Rental booking status and payment status vocabulary, shared by the database
- * read model, booking history list, and booking details.
+ * Rental booking status, payment status, transition, and timeline vocabulary,
+ * shared by the database read model, booking history, details, and admin
+ * tracking surfaces.
  */
 
 export const BOOKING_STATUSES = [
@@ -55,6 +56,35 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   refunded: "Refunded",
 };
 
+export const BOOKING_ACTOR_ROLES = ["customer", "admin", "system"] as const;
+
+export type BookingActorRole = (typeof BOOKING_ACTOR_ROLES)[number];
+
+export type BookingStatusEvent = {
+  id: string;
+  fromStatus: BookingStatus | null;
+  toStatus: BookingStatus;
+  actorId: string | null;
+  actorRole: BookingActorRole;
+  note: string | null;
+  createdAt: string;
+};
+
+export type TimelineViewer = "customer" | "admin";
+
+/** Allowed lifecycle changes; terminal statuses have no outgoing transitions. */
+export const BOOKING_TRANSITIONS: Record<
+  BookingStatus,
+  readonly BookingStatus[]
+> = {
+  pending: ["confirmed", "cancelled", "expired"],
+  confirmed: ["ongoing", "cancelled"],
+  ongoing: ["completed"],
+  completed: [],
+  cancelled: [],
+  expired: [],
+};
+
 export function isBookingStatus(value: unknown): value is BookingStatus {
   return (
     typeof value === "string" &&
@@ -69,6 +99,15 @@ export function isPaymentStatus(value: unknown): value is PaymentStatus {
   );
 }
 
+export function isBookingActorRole(
+  value: unknown,
+): value is BookingActorRole {
+  return (
+    typeof value === "string" &&
+    (BOOKING_ACTOR_ROLES as readonly string[]).includes(value)
+  );
+}
+
 export function isCurrentBookingStatus(
   status: BookingStatus,
 ): status is CurrentBookingStatus {
@@ -79,6 +118,61 @@ export function isPastBookingStatus(
   status: BookingStatus,
 ): status is PastBookingStatus {
   return (PAST_BOOKING_STATUSES as readonly string[]).includes(status);
+}
+
+export function allowedBookingTransitions(
+  status: BookingStatus,
+): readonly BookingStatus[] {
+  return BOOKING_TRANSITIONS[status];
+}
+
+export function isAllowedBookingTransition(
+  from: BookingStatus,
+  to: BookingStatus,
+): boolean {
+  return allowedBookingTransitions(from).includes(to);
+}
+
+/** Customers may cancel their own pending or confirmed bookings only. */
+export function canCustomerCancelBooking(status: BookingStatus): boolean {
+  return status === "pending" || status === "confirmed";
+}
+
+/** Human action label for one allowed transition. */
+export function bookingTransitionLabel(
+  from: BookingStatus,
+  to: BookingStatus,
+): string {
+  if (from === "pending" && to === "confirmed") return "Confirm booking";
+  if (to === "cancelled") return "Cancel booking";
+  if (from === "pending" && to === "expired") return "Expire booking";
+  if (from === "confirmed" && to === "ongoing") return "Mark as ongoing";
+  if (from === "ongoing" && to === "completed") return "Mark as completed";
+  return `Move to ${BOOKING_STATUS_LABELS[to].toLowerCase()}`;
+}
+
+/** Timeline wording for a creation or transition event. */
+export function bookingEventDescription(event: {
+  fromStatus: BookingStatus | null;
+  toStatus: BookingStatus;
+}): string {
+  if (event.fromStatus === null) {
+    return `Created as ${BOOKING_STATUS_LABELS[event.toStatus]}`;
+  }
+  return `${BOOKING_STATUS_LABELS[event.fromStatus]} → ${BOOKING_STATUS_LABELS[event.toStatus]}`;
+}
+
+/**
+ * Actor label shown in the status timeline. Customers see "You" for their
+ * own actions; admins see "Customer" instead to stay unambiguous.
+ */
+export function bookingEventActorLabel(
+  actorRole: BookingActorRole,
+  viewer: TimelineViewer,
+): string {
+  if (actorRole === "system") return "System";
+  if (actorRole === "admin") return "Rental team";
+  return viewer === "customer" ? "You" : "Customer";
 }
 
 /** Tailwind classes for a booking status pill (existing theme tokens only). */

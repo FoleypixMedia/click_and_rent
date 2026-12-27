@@ -2,12 +2,15 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { checkCartAvailability } from "@/app/cart/availability-action";
+import { submitCartBooking } from "@/app/cart/submit-action";
 import { BagIcon } from "@/components/bag-icon";
 import { useCart } from "@/components/cart/use-cart";
 import { FieldError } from "@/components/feedback/field-error";
 import { Skeleton } from "@/components/feedback/skeleton";
+import { signInHref } from "@/lib/auth/next";
 import {
   CART_AVAILABILITY_ERRORS,
   buildCartAvailabilityRequest,
@@ -23,6 +26,11 @@ import {
   summarizeCart,
   type CartLine,
 } from "@/lib/cart/cart";
+import { getCartSubmissionKey } from "@/lib/cart/cart-store";
+import {
+  CART_SUBMISSION_ERRORS,
+  buildCartSubmissionRequest,
+} from "@/lib/cart/submission";
 import { formatSelectedDates } from "@/lib/equipment/availability";
 import { formatCurrency } from "@/lib/equipment/format";
 
@@ -226,7 +234,7 @@ function CartAvailabilityPanel({
       </p>
       {description.showSignInLink ? (
         <Link
-          href="/auth/sign-in"
+          href={signInHref("/cart")}
           className="mt-3 inline-flex h-8 items-center rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
         >
           Sign in
@@ -245,10 +253,19 @@ function CartAvailabilityPanel({
   );
 }
 
+type SubmitUiState =
+  | { status: "idle" }
+  | { status: "submitting"; lines: ReadonlyArray<CartLine> }
+  | { status: "error"; error: string; lines: ReadonlyArray<CartLine> };
+
 export function CartView() {
-  const { lines, hydrated } = useCart();
+  const { lines, hydrated, clear } = useCart();
+  const router = useRouter();
   const summary = summarizeCart(lines);
   const [requestToken, setRequestToken] = useState(0);
+  const [submitState, setSubmitState] = useState<SubmitUiState>({
+    status: "idle",
+  });
   const [availability, setAvailability] = useState<{
     lines: ReadonlyArray<CartLine> | null;
     token: number;
@@ -300,6 +317,58 @@ export function CartView() {
       : availability.lines === lines && availability.token === requestToken
         ? availability.state
         : { status: "checking" };
+
+  // A changed cart starts a new attempt; stale submit errors or pending state
+  // from the previous contents are ignored without an extra effect render.
+  const currentSubmitState: SubmitUiState =
+    submitState.status === "idle" || submitState.lines === lines
+      ? submitState
+      : { status: "idle" };
+
+  async function handleSubmitBooking() {
+    if (
+      currentSubmitState.status === "submitting" ||
+      currentAvailability.status !== "valid"
+    ) {
+      return;
+    }
+
+    const attemptLines = lines;
+    const idempotencyKey = getCartSubmissionKey(attemptLines);
+    setSubmitState({ status: "submitting", lines: attemptLines });
+
+    try {
+      const result = await submitCartBooking(
+        buildCartSubmissionRequest(attemptLines, idempotencyKey),
+      );
+
+      if (result.status === "success") {
+        clear();
+        router.push(`/bookings/${result.reference}?submitted=1`);
+        return;
+      }
+
+      if (result.status === "signIn") {
+        router.push(signInHref("/cart"));
+        return;
+      }
+
+      setSubmitState({
+        status: "error",
+        error: result.error,
+        lines: attemptLines,
+      });
+      if (result.status === "invalid") {
+        setRequestToken((count) => count + 1);
+      }
+    } catch {
+      setSubmitState({
+        status: "error",
+        error: CART_SUBMISSION_ERRORS.unavailable,
+        lines: attemptLines,
+      });
+    }
+  }
 
   if (!hydrated) {
     return (
@@ -380,6 +449,45 @@ export function CartView() {
           state={currentAvailability}
           onRetry={() => setRequestToken((count) => count + 1)}
         />
+        <div className="mt-4 space-y-2">
+          {currentAvailability.status === "signIn" ? (
+            <Link
+              href={signInHref("/cart")}
+              className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              Sign in to submit booking
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSubmitBooking}
+              disabled={
+                currentAvailability.status !== "valid" ||
+                currentSubmitState.status === "submitting"
+              }
+              className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {currentSubmitState.status === "submitting"
+                ? "Submitting booking…"
+                : "Submit booking"}
+            </button>
+          )}
+          {currentSubmitState.status === "error" ? (
+            <p
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+            >
+              {currentSubmitState.error}
+            </p>
+          ) : null}
+          {currentAvailability.status === "valid" &&
+          currentSubmitState.status !== "error" ? (
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              Submitting creates a pending booking and holds the selected units
+              for 24 hours. Payment stays unpaid until handled separately.
+            </p>
+          ) : null}
+        </div>
         <Link
           href="/equipment"
           className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-lg border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted"

@@ -105,12 +105,15 @@ values (
   'Rental Test Camera', 2500, 1, '2029-12-01', '2029-12-02'
 );
 
-insert into public.rentals (id, customer_id, status, payment_status)
+insert into public.rentals (
+  id, customer_id, status, payment_status, hold_expires_at
+)
 values (
   '2c000000-0000-4000-8000-000000000003',
   '2b000000-0000-4000-8000-000000000001',
   'pending',
-  'unpaid'
+  'unpaid',
+  now() + interval '24 hours'
 );
 
 insert into public.rental_items (
@@ -180,11 +183,24 @@ begin
     raise exception 'two generated references must differ (both were %)', v_reference;
   end if;
 
-  -- Explicitly omitted status/payment default to pending/unpaid.
-  insert into public.rentals (id, customer_id)
+  -- Explicitly omitted status/payment default to pending/unpaid; a pending
+  -- booking still needs its hold deadline.
+  begin
+    insert into public.rentals (id, customer_id)
+    values (
+      '2c000000-0000-4000-8000-000000000099',
+      '2b000000-0000-4000-8000-000000000001'
+    );
+    raise exception 'a pending booking without a hold expiry must fail';
+  exception
+    when check_violation then null;
+  end;
+
+  insert into public.rentals (id, customer_id, hold_expires_at)
   values (
     '2c000000-0000-4000-8000-000000000099',
-    '2b000000-0000-4000-8000-000000000001'
+    '2b000000-0000-4000-8000-000000000001',
+    now() + interval '24 hours'
   );
 
   select reference, status, payment_status
@@ -230,8 +246,8 @@ begin
   end;
 
   begin
-    insert into public.rentals (customer_id, reference)
-    values ('2b000000-0000-4000-8000-000000000001', 'CR-AAAA-0001');
+    insert into public.rentals (customer_id, reference, status)
+    values ('2b000000-0000-4000-8000-000000000001', 'CR-AAAA-0001', 'confirmed');
     raise exception 'a duplicate reference must fail';
   exception
     when unique_violation then null;
@@ -365,9 +381,21 @@ begin
   end if;
 
   update public.rentals
-     set status = 'confirmed',
-         payment_status = 'paid'
+     set payment_status = 'paid'
    where id = '2c000000-0000-4000-8000-000000000001';
+
+  begin
+    update public.rentals
+       set status = 'confirmed'
+     where id = '2c000000-0000-4000-8000-000000000001';
+    raise exception 'an invalid status transition must fail';
+  exception
+    when raise_exception then
+      if sqlerrm = 'an invalid status transition must fail' then raise; end if;
+      if sqlerrm <> 'Invalid booking status transition: ongoing to confirmed.' then
+        raise exception 'unexpected error for invalid transition: %', sqlerrm;
+      end if;
+  end;
 end $$;
 
 -- Equipment hard delete keeps the snapshot with a null link ------------------
@@ -461,8 +489,11 @@ begin
   end if;
 
   begin
-    insert into public.rentals (customer_id)
-    values ('2b000000-0000-4000-8000-000000000001');
+    insert into public.rentals (customer_id, hold_expires_at)
+    values (
+      '2b000000-0000-4000-8000-000000000001',
+      now() + interval '24 hours'
+    );
     raise exception 'a customer must not insert bookings';
   exception
     when insufficient_privilege then null;

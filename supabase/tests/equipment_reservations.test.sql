@@ -59,6 +59,28 @@ update public.equipment
    set archived = true
  where id = '1e000000-0000-4000-8000-000000000002';
 
+insert into public.rentals (id, customer_id, status, payment_status)
+select
+  id,
+  '1a000000-0000-4000-8000-000000000002',
+  'confirmed',
+  'unpaid'
+from unnest(array[
+  '2a000000-0000-4000-8000-000000000001'::uuid,
+  '2a000000-0000-4000-8000-000000000002'::uuid,
+  '2a000000-0000-4000-8000-000000000003'::uuid,
+  '2a000000-0000-4000-8000-000000000004'::uuid,
+  '2a000000-0000-4000-8000-000000000005'::uuid,
+  '2a000000-0000-4000-8000-000000000007'::uuid,
+  '2a000000-0000-4000-8000-000000000008'::uuid,
+  '2a000000-0000-4000-8000-000000000009'::uuid,
+  '2a000000-0000-4000-8000-000000000010'::uuid,
+  '2a000000-0000-4000-8000-000000000011'::uuid,
+  '2a000000-0000-4000-8000-000000000012'::uuid,
+  '2a000000-0000-4000-8000-000000000013'::uuid,
+  '2a000000-0000-4000-8000-000000000014'::uuid
+]) as ids(id);
+
 -- Schema shape ---------------------------------------------------------------
 
 do $$
@@ -77,8 +99,8 @@ begin
     raise exception 'equipment_reservations must have a GiST exclusion constraint';
   end if;
 
-  if to_regclass('public.equipment_reservations_source_unit_active_key') is null then
-    raise exception 'active source/unit unique index must exist';
+  if to_regclass('public.equipment_reservations_rental_unit_active_key') is null then
+    raise exception 'active booking/unit unique index must exist';
   end if;
 end $$;
 
@@ -106,7 +128,6 @@ begin
     '2030-01-10 09:00+00',
     '2030-01-12 09:00+00',
     now() + interval '1 hour',
-    'rental',
     '2a000000-0000-4000-8000-000000000001'
   );
 
@@ -118,8 +139,7 @@ begin
     select 1
       from jsonb_array_elements(v_holds) e
      where e->>'status' <> 'held'
-        or e->>'source_type' <> 'rental'
-        or e->>'source_id' <> '2a000000-0000-4000-8000-000000000001'
+        or e->>'rental_id' <> '2a000000-0000-4000-8000-000000000001'
         or (e->>'reserved_from')::timestamptz <> '2030-01-10 09:00+00'::timestamptz
         or (e->>'reserved_to')::timestamptz <> '2030-01-12 09:00+00'::timestamptz
         or nullif(e->>'hold_expires_at', '') is null
@@ -187,7 +207,7 @@ begin
     perform public.hold_equipment_units(
       '1e000000-0000-4000-8000-000000000001', 0,
       '2030-01-10 09:00+00', '2030-01-12 09:00+00',
-      now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000099'
+      now() + interval '1 hour', '2a000000-0000-4000-8000-000000000099'
     );
     raise exception 'zero quantity must be rejected';
   exception
@@ -202,7 +222,7 @@ begin
     perform public.hold_equipment_units(
       '1e000000-0000-4000-8000-000000000001', 1,
       '2030-01-12 09:00+00', '2030-01-12 09:00+00',
-      now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000099'
+      now() + interval '1 hour', '2a000000-0000-4000-8000-000000000099'
     );
     raise exception 'an empty reservation window must be rejected';
   exception
@@ -217,7 +237,7 @@ begin
     perform public.hold_equipment_units(
       '1e000000-0000-4000-8000-000000000001', 1,
       '2030-01-10 09:00+00', '2030-01-12 09:00+00',
-      now() - interval '1 minute', 'rental', '2a000000-0000-4000-8000-000000000099'
+      now() - interval '1 minute', '2a000000-0000-4000-8000-000000000099'
     );
     raise exception 'a past hold expiry must be rejected';
   exception
@@ -231,15 +251,15 @@ begin
   begin
     perform public.hold_equipment_units(
       '1e000000-0000-4000-8000-000000000001', 1,
-      '2030-01-10 09:00+00', '2030-01-12 09:00+00',
-      now() + interval '1 hour', 'walk_in', '2a000000-0000-4000-8000-000000000099'
+      '2030-04-01 09:00+00', '2030-04-02 09:00+00',
+      now() + interval '1 hour', '2a000000-0000-4000-8000-000000000099'
     );
-    raise exception 'an unknown source type must be rejected';
+    raise exception 'an unknown booking must be rejected';
   exception
     when raise_exception then
-      if sqlerrm = 'an unknown source type must be rejected' then raise; end if;
-      if sqlerrm <> 'Source type must be rental or service_booking.' then
-        raise exception 'unexpected error for source type: %', sqlerrm;
+      if sqlerrm = 'an unknown booking must be rejected' then raise; end if;
+      if sqlerrm <> 'Booking not found.' then
+        raise exception 'unexpected error for unknown booking: %', sqlerrm;
       end if;
   end;
 
@@ -247,14 +267,14 @@ begin
     perform public.hold_equipment_units(
       '1e000000-0000-4000-8000-000000000001', 1,
       '2030-01-10 09:00+00', '2030-01-12 09:00+00',
-      now() + interval '1 hour', 'rental', null
+      now() + interval '1 hour', null
     );
-    raise exception 'a missing source id must be rejected';
+    raise exception 'a missing booking id must be rejected';
   exception
     when raise_exception then
-      if sqlerrm = 'a missing source id must be rejected' then raise; end if;
-      if sqlerrm <> 'Source id is required.' then
-        raise exception 'unexpected error for source id: %', sqlerrm;
+      if sqlerrm = 'a missing booking id must be rejected' then raise; end if;
+      if sqlerrm <> 'Booking id is required.' then
+        raise exception 'unexpected error for booking id: %', sqlerrm;
       end if;
   end;
 
@@ -262,7 +282,7 @@ begin
     perform public.hold_equipment_units(
       '1e000000-0000-4000-8000-000000000002', 1,
       '2030-01-10 09:00+00', '2030-01-12 09:00+00',
-      now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000099'
+      now() + interval '1 hour', '2a000000-0000-4000-8000-000000000099'
     );
     raise exception 'holding archived equipment must be rejected';
   exception
@@ -277,7 +297,7 @@ begin
     perform public.hold_equipment_units(
       '1e000000-0000-4000-8000-000000000099', 1,
       '2030-01-10 09:00+00', '2030-01-12 09:00+00',
-      now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000099'
+      now() + interval '1 hour', '2a000000-0000-4000-8000-000000000099'
     );
     raise exception 'holding unknown equipment must be rejected';
   exception
@@ -292,7 +312,7 @@ begin
     perform public.hold_equipment_units(
       '1e000000-0000-4000-8000-000000000001', 2,
       '2030-01-10 09:00+00', '2030-01-12 09:00+00',
-      now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000099'
+      now() + interval '1 hour', '2a000000-0000-4000-8000-000000000099'
     );
     raise exception 'over-requesting available units must be rejected';
   exception
@@ -314,18 +334,17 @@ begin
   select equipment_unit_id
     into v_unit_id
     from public.equipment_reservations
-   where source_type = 'rental'
-     and source_id = '2a000000-0000-4000-8000-000000000001'
+   where rental_id = '2a000000-0000-4000-8000-000000000001'
    order by equipment_unit_id
    limit 1;
 
   begin
     insert into public.equipment_reservations (
-      equipment_unit_id, source_type, source_id,
+      equipment_unit_id, rental_id,
       reserved_from, reserved_to, status, hold_expires_at
     )
     values (
-      v_unit_id, 'rental', '2a000000-0000-4000-8000-000000000002',
+      v_unit_id, '2a000000-0000-4000-8000-000000000002',
       '2030-01-11 09:00+00', '2030-01-13 09:00+00',
       'held', now() + interval '1 hour'
     );
@@ -336,11 +355,11 @@ begin
 
   -- Adjacent interval for the same unit is allowed.
   insert into public.equipment_reservations (
-    equipment_unit_id, source_type, source_id,
+    equipment_unit_id, rental_id,
     reserved_from, reserved_to, status, hold_expires_at
   )
   values (
-    v_unit_id, 'rental', '2a000000-0000-4000-8000-000000000002',
+    v_unit_id, '2a000000-0000-4000-8000-000000000002',
     '2030-01-12 09:00+00', '2030-01-14 09:00+00',
     'held', now() + interval '1 hour'
   );
@@ -358,12 +377,11 @@ do $$
 begin
   begin
     insert into public.equipment_reservations (
-      equipment_unit_id, source_type, source_id,
+      equipment_unit_id, rental_id,
       reserved_from, reserved_to, status, hold_expires_at
     )
     values (
-      '1f000000-0000-4000-8000-000000000001', 'rental',
-      '2a000000-0000-4000-8000-000000000010',
+      '1f000000-0000-4000-8000-000000000001', '2a000000-0000-4000-8000-000000000010',
       '2030-05-01 09:00+00', '2030-05-01 09:00+00',
       'held', now() + interval '1 hour'
     );
@@ -374,12 +392,11 @@ begin
 
   begin
     insert into public.equipment_reservations (
-      equipment_unit_id, source_type, source_id,
+      equipment_unit_id, rental_id,
       reserved_from, reserved_to, status, hold_expires_at
     )
     values (
-      '1f000000-0000-4000-8000-000000000001', 'rental',
-      '2a000000-0000-4000-8000-000000000011',
+      '1f000000-0000-4000-8000-000000000001', '2a000000-0000-4000-8000-000000000011',
       '2030-05-01 09:00+00', '2030-05-02 09:00+00',
       'held', null
     );
@@ -390,12 +407,11 @@ begin
 
   begin
     insert into public.equipment_reservations (
-      equipment_unit_id, source_type, source_id,
+      equipment_unit_id, rental_id,
       reserved_from, reserved_to, status, hold_expires_at
     )
     values (
-      '1f000000-0000-4000-8000-000000000001', 'rental',
-      '2a000000-0000-4000-8000-000000000012',
+      '1f000000-0000-4000-8000-000000000001', '2a000000-0000-4000-8000-000000000012',
       '2030-05-01 09:00+00', '2030-05-02 09:00+00',
       'confirmed', now() + interval '1 hour'
     );
@@ -406,12 +422,11 @@ begin
 
   begin
     insert into public.equipment_reservations (
-      equipment_unit_id, source_type, source_id,
+      equipment_unit_id, rental_id,
       reserved_from, reserved_to, status, hold_expires_at
     )
     values (
-      '1f000000-0000-4000-8000-000000000001', 'rental',
-      '2a000000-0000-4000-8000-000000000013',
+      '1f000000-0000-4000-8000-000000000001', '2a000000-0000-4000-8000-000000000013',
       '2030-05-01 09:00+00', '2030-05-02 09:00+00',
       'pending', null
     );
@@ -422,18 +437,17 @@ begin
 
   begin
     insert into public.equipment_reservations (
-      equipment_unit_id, source_type, source_id,
+      equipment_unit_id, rental_id,
       reserved_from, reserved_to, status, hold_expires_at
     )
     values (
-      '1f000000-0000-4000-8000-000000000001', 'walk_in',
-      '2a000000-0000-4000-8000-000000000014',
+      '1f000000-0000-4000-8000-000000000001', null,
       '2030-05-01 09:00+00', '2030-05-02 09:00+00',
       'held', now() + interval '1 hour'
     );
-    raise exception 'an invalid source type must fail';
+    raise exception 'a missing rental id must fail';
   exception
-    when check_violation then null;
+    when not_null_violation then null;
   end;
 end $$;
 
@@ -449,13 +463,12 @@ begin
   v_holds := public.hold_equipment_units(
     '1e000000-0000-4000-8000-000000000001', 1,
     '2030-06-01 09:00+00', '2030-06-03 09:00+00',
-    now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000003'
+    now() + interval '1 hour', '2a000000-0000-4000-8000-000000000003'
   );
 
   update public.equipment_reservations
      set hold_expires_at = now() - interval '1 minute'
-   where source_type = 'rental'
-     and source_id = '2a000000-0000-4000-8000-000000000003';
+   where rental_id = '2a000000-0000-4000-8000-000000000003';
 
   v_counts := public.equipment_availability(
     '1e000000-0000-4000-8000-000000000001',
@@ -468,7 +481,7 @@ begin
   v_holds := public.hold_equipment_units(
     '1e000000-0000-4000-8000-000000000001', 1,
     '2030-06-01 09:00+00', '2030-06-03 09:00+00',
-    now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000004'
+    now() + interval '1 hour', '2a000000-0000-4000-8000-000000000004'
   );
   if jsonb_array_length(v_holds) <> 1 then
     raise exception 'a new hold must succeed where the old hold expired (got %)', v_holds;
@@ -476,8 +489,7 @@ begin
 
   select * into v_old
     from public.equipment_reservations
-   where source_type = 'rental'
-     and source_id = '2a000000-0000-4000-8000-000000000003';
+   where rental_id = '2a000000-0000-4000-8000-000000000003';
   if v_old.status <> 'expired' or v_old.hold_expires_at is not null then
     raise exception 'lapsed hold must be marked expired and cleared (got % / %)',
       v_old.status, v_old.hold_expires_at;
@@ -485,8 +497,7 @@ begin
 
   select * into v_new
     from public.equipment_reservations
-   where source_type = 'rental'
-     and source_id = '2a000000-0000-4000-8000-000000000004';
+   where rental_id = '2a000000-0000-4000-8000-000000000004';
   if v_new.status <> 'held' or v_new.hold_expires_at is null then
     raise exception 'replacement hold must be active (got % / %)',
       v_new.status, v_new.hold_expires_at;
@@ -501,7 +512,7 @@ begin
   end if;
 
   perform public.release_equipment_reservations(
-    'rental', '2a000000-0000-4000-8000-000000000004', 'cancelled'
+    '2a000000-0000-4000-8000-000000000004', 'cancelled'
   );
 end $$;
 
@@ -515,11 +526,11 @@ begin
   perform public.hold_equipment_units(
     '1e000000-0000-4000-8000-000000000001', 2,
     '2030-02-01 09:00+00', '2030-02-03 09:00+00',
-    now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000005'
+    now() + interval '1 hour', '2a000000-0000-4000-8000-000000000005'
   );
 
   v_rows := public.confirm_equipment_reservations(
-    'rental', '2a000000-0000-4000-8000-000000000005'
+    '2a000000-0000-4000-8000-000000000005'
   );
   if jsonb_array_length(v_rows) <> 2
      or exists (
@@ -533,7 +544,7 @@ begin
 
   -- Retrying confirmation is safe.
   v_rows := public.confirm_equipment_reservations(
-    'rental', '2a000000-0000-4000-8000-000000000005'
+    '2a000000-0000-4000-8000-000000000005'
   );
   if jsonb_array_length(v_rows) <> 2
      or exists (
@@ -551,7 +562,7 @@ begin
   end if;
 
   v_rows := public.release_equipment_reservations(
-    'rental', '2a000000-0000-4000-8000-000000000005', 'released'
+    '2a000000-0000-4000-8000-000000000005', 'released'
   );
   if exists (
     select 1
@@ -574,13 +585,13 @@ begin
   perform public.hold_equipment_units(
     '1e000000-0000-4000-8000-000000000001', 2,
     '2030-02-01 09:00+00', '2030-02-03 09:00+00',
-    now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000007'
+    now() + interval '1 hour', '2a000000-0000-4000-8000-000000000007'
   );
   perform public.confirm_equipment_reservations(
-    'rental', '2a000000-0000-4000-8000-000000000007'
+    '2a000000-0000-4000-8000-000000000007'
   );
   v_rows := public.release_equipment_reservations(
-    'rental', '2a000000-0000-4000-8000-000000000007', 'cancelled'
+    '2a000000-0000-4000-8000-000000000007', 'cancelled'
   );
   if exists (
     select 1
@@ -610,16 +621,15 @@ begin
   perform public.hold_equipment_units(
     '1e000000-0000-4000-8000-000000000001', 1,
     '2030-07-01 09:00+00', '2030-07-03 09:00+00',
-    now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000008'
+    now() + interval '1 hour', '2a000000-0000-4000-8000-000000000008'
   );
   update public.equipment_reservations
      set hold_expires_at = now() - interval '1 minute'
-   where source_type = 'rental'
-     and source_id = '2a000000-0000-4000-8000-000000000008';
+   where rental_id = '2a000000-0000-4000-8000-000000000008';
 
   begin
     perform public.confirm_equipment_reservations(
-      'rental', '2a000000-0000-4000-8000-000000000008'
+      '2a000000-0000-4000-8000-000000000008'
     );
     raise exception 'confirming an expired hold must fail';
   exception
@@ -632,8 +642,7 @@ begin
 
   select status, hold_expires_at into v_status, v_expiry
     from public.equipment_reservations
-   where source_type = 'rental'
-     and source_id = '2a000000-0000-4000-8000-000000000008';
+   where rental_id = '2a000000-0000-4000-8000-000000000008';
   if v_status <> 'held' or v_expiry is null then
     raise exception 'failed confirmation must leave the expired hold untouched (got % / %)',
       v_status, v_expiry;
@@ -643,10 +652,10 @@ begin
   perform public.hold_equipment_units(
     '1e000000-0000-4000-8000-000000000001', 1,
     '2030-07-01 09:00+00', '2030-07-03 09:00+00',
-    now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000009'
+    now() + interval '1 hour', '2a000000-0000-4000-8000-000000000009'
   );
   perform public.release_equipment_reservations(
-    'rental', '2a000000-0000-4000-8000-000000000009', 'cancelled'
+    '2a000000-0000-4000-8000-000000000009', 'cancelled'
   );
 end $$;
 
@@ -660,15 +669,14 @@ begin
   perform public.hold_equipment_units(
     '1e000000-0000-4000-8000-000000000001', 1,
     '2030-08-01 09:00+00', '2030-08-03 09:00+00',
-    now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000010'
+    now() + interval '1 hour', '2a000000-0000-4000-8000-000000000010'
   );
   perform public.confirm_equipment_reservations(
-    'rental', '2a000000-0000-4000-8000-000000000010'
+    '2a000000-0000-4000-8000-000000000010'
   );
   update public.equipment_reservations
      set status = 'out'
-   where source_type = 'rental'
-     and source_id = '2a000000-0000-4000-8000-000000000010';
+   where rental_id = '2a000000-0000-4000-8000-000000000010';
 
   v_counts := public.equipment_availability(
     '1e000000-0000-4000-8000-000000000001',
@@ -680,7 +688,7 @@ begin
 
   begin
     perform public.release_equipment_reservations(
-      'rental', '2a000000-0000-4000-8000-000000000010', 'cancelled'
+      '2a000000-0000-4000-8000-000000000010', 'cancelled'
     );
     raise exception 'cancelling an out reservation must fail';
   exception
@@ -692,7 +700,7 @@ begin
   end;
 
   v_rows := public.release_equipment_reservations(
-    'rental', '2a000000-0000-4000-8000-000000000010', 'released'
+    '2a000000-0000-4000-8000-000000000010', 'released'
   );
   if exists (
     select 1 from jsonb_array_elements(v_rows) e where e->>'status' <> 'released'
@@ -710,13 +718,13 @@ begin
 
   begin
     perform public.release_equipment_reservations(
-      'rental', '2a000000-0000-4000-8000-000000000010', 'held'
+      '2a000000-0000-4000-8000-000000000010', 'held'
     );
     raise exception 'releasing to a non-terminal status must fail';
   exception
     when raise_exception then
       if sqlerrm = 'releasing to a non-terminal status must fail' then raise; end if;
-      if sqlerrm <> 'Release status must be released or cancelled.' then
+      if sqlerrm <> 'Release status must be released, cancelled, or expired.' then
         raise exception 'unexpected error for release status: %', sqlerrm;
       end if;
   end;
@@ -728,7 +736,7 @@ do $$
 begin
   begin
     perform public.confirm_equipment_reservations(
-      'rental', '2a000000-0000-4000-8000-000000000099'
+      '2a000000-0000-4000-8000-000000000099'
     );
     raise exception 'confirming an unknown booking must fail';
   exception
@@ -741,7 +749,7 @@ begin
 
   begin
     perform public.release_equipment_reservations(
-      'rental', '2a000000-0000-4000-8000-000000000099', 'released'
+      '2a000000-0000-4000-8000-000000000099', 'released'
     );
     raise exception 'releasing an unknown booking must fail';
   exception
@@ -753,21 +761,19 @@ begin
   end;
 
   begin
-    perform public.confirm_equipment_reservations(
-      'walk_in', '2a000000-0000-4000-8000-000000000010'
-    );
-    raise exception 'confirming with an invalid source type must fail';
+    perform public.confirm_equipment_reservations(null);
+    raise exception 'confirming without a booking id must fail';
   exception
     when raise_exception then
-      if sqlerrm = 'confirming with an invalid source type must fail' then raise; end if;
-      if sqlerrm <> 'Source type must be rental or service_booking.' then
-        raise exception 'unexpected error for confirm source type: %', sqlerrm;
+      if sqlerrm = 'confirming without a booking id must fail' then raise; end if;
+      if sqlerrm <> 'Booking id is required.' then
+        raise exception 'unexpected error for confirm booking id: %', sqlerrm;
       end if;
   end;
 
   begin
     perform public.confirm_equipment_reservations(
-      'rental', '2a000000-0000-4000-8000-000000000010'
+      '2a000000-0000-4000-8000-000000000010'
     );
     raise exception 'confirming a released booking must fail';
   exception
@@ -802,19 +808,18 @@ begin
   perform public.hold_equipment_units(
     '1e000000-0000-4000-8000-000000000001', 1,
     '2030-09-01 09:00+00', '2030-09-03 09:00+00',
-    now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000011'
+    now() + interval '1 hour', '2a000000-0000-4000-8000-000000000011'
   );
   select equipment_unit_id into v_first_unit
     from public.equipment_reservations
-   where source_type = 'rental'
-     and source_id = '2a000000-0000-4000-8000-000000000011'
+   where rental_id = '2a000000-0000-4000-8000-000000000011'
      and status = 'held';
 
   begin
     perform public.hold_equipment_units(
       '1e000000-0000-4000-8000-000000000001', 1,
       '2030-09-03 09:00+00', '2030-09-05 09:00+00',
-      now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000011'
+      now() + interval '1 hour', '2a000000-0000-4000-8000-000000000011'
     );
     raise exception 'a booking must not hold the same unit twice';
   exception
@@ -826,7 +831,7 @@ begin
   end;
 
   perform public.release_equipment_reservations(
-    'rental', '2a000000-0000-4000-8000-000000000011', 'cancelled'
+    '2a000000-0000-4000-8000-000000000011', 'cancelled'
   );
 end $$;
 
@@ -863,7 +868,7 @@ begin
     perform public.hold_equipment_units(
       '1e000000-0000-4000-8000-000000000001', 1,
       '2030-10-01 09:00+00', '2030-10-02 09:00+00',
-      now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000020'
+      now() + interval '1 hour', '2a000000-0000-4000-8000-000000000020'
     );
     raise exception 'customer must not call hold_equipment_units';
   exception
@@ -872,7 +877,7 @@ begin
 
   begin
     perform public.confirm_equipment_reservations(
-      'rental', '2a000000-0000-4000-8000-000000000001'
+      '2a000000-0000-4000-8000-000000000001'
     );
     raise exception 'customer must not call confirm_equipment_reservations';
   exception
@@ -881,7 +886,7 @@ begin
 
   begin
     perform public.release_equipment_reservations(
-      'rental', '2a000000-0000-4000-8000-000000000001', 'released'
+      '2a000000-0000-4000-8000-000000000001', 'released'
     );
     raise exception 'customer must not call release_equipment_reservations';
   exception
@@ -908,7 +913,7 @@ begin
     perform public.hold_equipment_units(
       '1e000000-0000-4000-8000-000000000001', 1,
       '2030-10-01 09:00+00', '2030-10-02 09:00+00',
-      now() + interval '1 hour', 'rental', '2a000000-0000-4000-8000-000000000021'
+      now() + interval '1 hour', '2a000000-0000-4000-8000-000000000021'
     );
     raise exception 'admin must not call service-role lifecycle RPCs directly';
   exception

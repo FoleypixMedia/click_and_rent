@@ -6,6 +6,7 @@ import { SiteHeaderSession } from "@/components/site-header-session";
 import { Skeleton } from "@/components/feedback/skeleton";
 import { BookingList } from "@/components/bookings/booking-list";
 import { BookingLoadError } from "@/components/bookings/booking-load-error";
+import { signInHref } from "@/lib/auth/next";
 import {
   BOOKING_SELECT,
   parseBooking,
@@ -34,7 +35,15 @@ async function loadBookingHistory(): Promise<BookingHistoryResult> {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/auth/sign-in");
+    redirect(signInHref("/bookings"));
+  }
+
+  const { error: sweepError } = await supabase.rpc(
+    "expire_lapsed_rental_bookings",
+  );
+  if (sweepError) {
+    console.error("Booking expiry sweep failed", sweepError);
+    return { status: "error" };
   }
 
   const { data, error } = await supabase
