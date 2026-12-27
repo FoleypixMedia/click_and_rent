@@ -63,7 +63,10 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isProtectedRoute =
-    isAdminRoute || pathname === "/account" || pathname === "/bookings";
+    isAdminRoute ||
+    pathname === "/account" ||
+    pathname === "/bookings" ||
+    pathname.startsWith("/bookings/");
 
   if (isProtectedRoute && !claims) {
     return redirectWithCookies(

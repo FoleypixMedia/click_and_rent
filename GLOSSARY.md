@@ -37,6 +37,17 @@ Domain vocabulary for click_and_rent. These terms are the shared language for is
 - **Whole-selection reservation** — A set of Reservations for one booking created atomically by `hold_equipment_selection` or `confirm_equipment_selection`. Target Equipment rows are locked, distinct units are assigned to every requested quantity slot, and if any line cannot be assigned the whole write rolls back, so competing confirmations cannot both claim the same limited stock.
 - **Booking cart** — A Customer's unsent selection of Equipment and inclusive rental dates with quantities, kept in browser storage until booking submission. Prices are estimates and quantities are capped by Availability recorded when each line was added; the whole selection is revalidated on the server against current Reservations and Availability, including overlapping date ranges for the same Equipment.
 
+## Rental bookings
+
+- **Rental booking** — A Customer's order of one or more Equipment models for inclusive Rental windows, identified by a Booking reference. It records a Booking status, Payment status, and price snapshots. Service bookings are a separate, not-yet-built booking kind.
+- **Booking reference** — A Rental booking's unique, immutable, human-readable identifier (`CR-XXXX-XXXX`), shown to the Customer and used in the booking detail URL. _Avoid_: booking ID, booking code.
+- **Rental item** — One line of a Rental booking: the Equipment model snapshot (name and price per day at booking), quantity, and its own Rental window. Line and booking totals are derived from those snapshots.
+- **Rental window** — The inclusive first and last calendar days (Asia/Manila) a Rental item is rented for. Distinct from a Reservation window, which is the half-open timestamp range claimed in the unit ledger.
+- **Booking status** — The lifecycle state of a Rental booking. `pending`, `confirmed`, and `ongoing` are Current; `completed`, `cancelled`, and `expired` are Past.
+- **Current booking** — A Rental booking in `pending`, `confirmed`, or `ongoing` status.
+- **Past booking** — A Rental booking in `completed`, `cancelled`, or `expired` status.
+- **Payment status** — The booking-level payment state of a Rental booking: `unpaid`, `pending`, `paid`, or `refunded`. Payment transactions are not modelled yet.
+
 ## Supporting concepts
 
 - **Admin workspace** — The separate sidebar-based application for admins (dashboard, users, system settings, logs). Distinct from the customer-facing marketing site.
