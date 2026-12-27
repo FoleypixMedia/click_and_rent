@@ -1,11 +1,12 @@
 # Revised ERD — v1.1 working notes and migration plan
 
-Status: working guide (2026-12-20). The revised ERD is a direction, not a
-frozen contract; it changes as each slice is built. This v1.1 narrows the ERD
-to the schema the app needs for **SCRUM-25 availability** and records what is
-implemented versus deferred. See
+Status: working guide (2026-12-27). The revised ERD is a direction, not a
+frozen contract; it changes as each slice is built. This version records the
+reservation ledger (**SCRUM-25**) and the rental booking read model
+(**SCRUM-32**), and what remains deferred. See
 [ADR-0005](adr/0005-equipment-reservation-ledger.md) for the reservation-ledger
-decision.
+decision and [ADR-0006](adr/0006-rental-booking-read-model.md) for the booking
+schema decision.
 
 ## What is implemented today
 
@@ -17,9 +18,14 @@ decision.
 | `equipment_units` | One row per physical unit, unique serial number, lifecycle `status`. |
 | `equipment_unit_events` | Append-only registration/status-change log for units. |
 | `equipment_reservations` | One physical unit claimed for one booking for a half-open window. |
+| `rentals` | Customer rental booking: unique reference, status, booking-level payment status, owner. |
+| `rental_items` | Immutable per-item snapshot: equipment name, daily rate, quantity, inclusive rental dates. |
 
 ```mermaid
 erDiagram
+  PROFILES ||--o{ RENTALS : owns
+  RENTALS ||--o{ RENTAL_ITEMS : contains
+  EQUIPMENT |o--o{ RENTAL_ITEMS : "snapshotted by"
   EQUIPMENT_CATEGORIES ||--o{ EQUIPMENT : classifies
   EQUIPMENT ||--o{ EQUIPMENT_UNITS : "has physical copies"
   EQUIPMENT_UNITS ||--o{ EQUIPMENT_UNIT_EVENTS : "logs lifecycle"
@@ -55,6 +61,24 @@ erDiagram
     timestamptz reserved_to
     text status
     timestamptz hold_expires_at
+  }
+  RENTALS {
+    uuid id PK
+    text reference UK
+    uuid customer_id FK
+    text status
+    text payment_status
+    timestamptz created_at
+  }
+  RENTAL_ITEMS {
+    uuid id PK
+    uuid rental_id FK
+    uuid equipment_id "nullable, ON DELETE SET NULL"
+    text equipment_name "snapshot"
+    numeric price_per_day "snapshot"
+    integer quantity
+    date start_date "inclusive"
+    date end_date "inclusive"
   }
 ```
 
@@ -132,14 +156,39 @@ customers have no row access and only see aggregate availability/feasibility
 through the security-definer RPCs. `anon` has no access. There are no direct
 insert/update/delete policies; all writes go through the service-role RPCs.
 
+## Rental booking rules (implemented)
+
+- **Booking reference.** `rentals.reference` is unique and immutable, generated
+  by the database as a random non-sequential `CR-XXXX-XXXX` code.
+- **Booking status.** One of `pending`, `confirmed`, `ongoing`, `completed`,
+  `cancelled`, `expired` (default `pending`). `pending`/`confirmed`/`ongoing`
+  are Current; the rest are Past. Status transitions and their audit trail
+  arrive with Scrum 31.
+- **Payment status.** Booking-level `payment_status`: `unpaid` (default),
+  `pending`, `paid`, `refunded`. Detailed payment transactions are still
+  deferred.
+- **Rental items.** Each item snapshots `equipment_name`, `price_per_day`, and
+  `quantity`, and carries its own inclusive `start_date`/`end_date`
+  (Asia/Manila civil dates). Name, price, quantity, dates, and `rental_id` are
+  immutable; the only allowed update clears `equipment_id` when the equipment
+  row is hard-deleted. Line and booking totals are derived by the app from the
+  snapshots, not stored.
+- **Access.** RLS lets customers select only their own `rentals` and
+  `rental_items`; admins can select all rows read-only. There are no
+  authenticated write policies; writes are service-role only. Deleting a
+  customer account cascades their bookings and items.
+- **Reservation ledger untouched.** `equipment_reservations` still keys on
+  logical `source_type`/`source_id`; moving it to real rental foreign keys
+  belongs to Scrum 31's submission flow.
+
 ## Revised ERD target (deferred pieces)
 
 The rest of the revised ERD stays as direction until its own slice is built:
 
-- `rentals` + `rental_items` and `service_bookings` +
-  `service_booking_equipment`, including price snapshots
-  (`price_per_day_at_rental`, `package_price_at_booking`) and customer
-  ownership.
+- `service_bookings` + `service_booking_equipment`, including
+  `package_price_at_booking` and customer ownership. Rental bookings and their
+  item snapshot fields already exist (above); the deferred naming in the
+  original ERD (`price_per_day_at_rental`) maps to `rental_items.price_per_day`.
 - `payments` (PayMongo metadata), `email_notifications`, and
   `customer_feedback` — each tied to exactly one of a rental or service
   booking, with partial unique indexes for feedback per booking.
@@ -177,12 +226,13 @@ Schema tightening to apply while building those tables:
    inputs to `equipment_availability` and display date-specific availability.
    No schema change expected. Decide the day-boundary mapping from UI dates to
    Asia/Manila `timestamptz` ranges as part of that UI work.
-4. **Phase 3 — bookings + rental flow:** create `rentals`/`rental_items` and
-   `service_bookings`/`service_booking_equipment`; move reservation source to
-   real FKs; add booking server actions that call the whole-selection
-   hold/confirm/release RPCs; add pickup/return flow (`confirmed` → `out` →
-   `released`). Whole-selection RPCs already allocate one distinct unit per
-   requested quantity slot atomically.
+4. **Phase 3 — bookings + rental flow:** `rentals`/`rental_items` and the
+   customer history/detail read views are implemented (SCRUM-32). Still to
+   come: booking submission server actions that call the whole-selection
+   hold/confirm/release RPCs, moving reservation source to real FKs, pickup/
+   return flow (`confirmed` → `out` → `released`), and
+   `service_bookings`/`service_booking_equipment`. Whole-selection RPCs
+   already allocate one distinct unit per requested quantity slot atomically.
 5. **Phase 4 — supporting modules:** payments, notifications, feedback,
    inventory adjustments, settings, logs — each its own migration/tests after
    the booking core is stable.
