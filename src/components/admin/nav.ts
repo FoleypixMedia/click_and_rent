@@ -14,7 +14,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { label: "Calendar", icon: "calendar", boxed: true },
   { label: "Equipment", icon: "equipment", href: "/admin/equipment" },
   { label: "Rental Equipment", icon: "clipboard", href: "/admin/rental-equipment" },
-  { label: "Packages", icon: "package" },
+  { label: "Packages", icon: "package", href: "/admin/packages" },
   { label: "Package Booking", icon: "booking" },
   { label: "Users", icon: "users", href: "/admin/users" },
   { label: "Payment Records", icon: "card" },

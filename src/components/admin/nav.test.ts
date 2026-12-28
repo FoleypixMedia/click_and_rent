@@ -16,6 +16,7 @@ describe("admin navigation", () => {
       "Dashboard",
       "Equipment",
       "Rental Equipment",
+      "Packages",
       "Users",
       "User Activity Logs",
       "System Settings",

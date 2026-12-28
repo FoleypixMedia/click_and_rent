@@ -1,15 +1,18 @@
 # Revised ERD — v1.1 working notes and migration plan
 
-Status: working guide (2026-12-27). The revised ERD is a direction, not a
+Status: working guide (2026-12-28). The revised ERD is a direction, not a
 frozen contract; it changes as each slice is built. This version records the
 reservation ledger (**SCRUM-25**), the rental booking read model
-(**SCRUM-32**), and rental booking submission, holds, status transitions, and
-the event log (**SCRUM-31**), and what remains deferred. See
+(**SCRUM-32**), rental booking submission, holds, status transitions, and
+the event log (**SCRUM-31**), media service packages (**SCRUM-33**), and what
+remains deferred. See
 [ADR-0005](adr/0005-equipment-reservation-ledger.md) for the reservation-ledger
 decision, [ADR-0006](adr/0006-rental-booking-read-model.md) for the booking
-schema decision, and
+schema decision,
 [ADR-0007](adr/0007-rental-booking-submission-and-status-events.md) for
-submission, transition, and traceability decisions.
+submission, transition, and traceability decisions, and
+[ADR-0008](adr/0008-service-package-composition.md) for service package
+composition and write decisions.
 
 ## What is implemented today
 
@@ -24,6 +27,9 @@ submission, transition, and traceability decisions.
 | `rentals` | Customer rental booking: unique reference, status, booking-level payment status, pending hold deadline, submission key, owner. |
 | `rental_items` | Immutable per-item snapshot: equipment name, daily rate, quantity, inclusive rental dates. |
 | `rental_status_events` | Append-only booking status trace: creation and allowed transitions with actor role, optional note, timestamp. |
+| `service_packages` | Admin-managed media service package: unique case-insensitive name, non-negative price, active flag. |
+| `service_package_services` | Package-owned ordered service inclusions with required title and optional description. |
+| `service_package_equipment` | Ordered Equipment model + quantity requirements sharing the rental Equipment inventory. |
 
 ```mermaid
 erDiagram
@@ -36,6 +42,9 @@ erDiagram
   EQUIPMENT ||--o{ EQUIPMENT_UNITS : "has physical copies"
   EQUIPMENT_UNITS ||--o{ EQUIPMENT_UNIT_EVENTS : "logs lifecycle"
   EQUIPMENT_UNITS ||--o{ EQUIPMENT_RESERVATIONS : "is claimed by"
+  SERVICE_PACKAGES ||--o{ SERVICE_PACKAGE_SERVICES : includes
+  SERVICE_PACKAGES ||--o{ SERVICE_PACKAGE_EQUIPMENT : requires
+  EQUIPMENT ||--o{ SERVICE_PACKAGE_EQUIPMENT : "is required by"
 
   EQUIPMENT_CATEGORIES {
     uuid id PK
@@ -96,6 +105,27 @@ erDiagram
     text actor_role "customer | admin | system"
     text note "nullable, max 500"
     timestamptz created_at
+  }
+  SERVICE_PACKAGES {
+    uuid id PK
+    text name "unique case-insensitive, trimmed"
+    numeric price "numeric(12,2), >= 0"
+    boolean active
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  SERVICE_PACKAGE_SERVICES {
+    uuid id PK
+    uuid package_id FK
+    text title
+    text description "nullable, max 500"
+    integer sort_order
+  }
+  SERVICE_PACKAGE_EQUIPMENT {
+    uuid package_id PK,FK
+    uuid equipment_id PK,FK
+    integer quantity
+    integer sort_order
   }
 ```
 
@@ -230,14 +260,52 @@ insert/update/delete policies; all writes go through the service-role RPCs.
   Deleting a customer account cascades their bookings, items, events, and
   reservations.
 
+## Service package rules (implemented)
+
+- **Package shape.** `service_packages` stores a trimmed name (1–100 chars,
+  unique case-insensitively), a `numeric(12,2)` non-negative price (max
+  `9999999999.99`), and an `active` flag defaulting to `true`. A trigger keeps
+  `updated_at` current. Packages are never hard-deleted; deactivation hides
+  them from customers while preserving their services, equipment links, and
+  price for editing.
+- **Included services.** `service_package_services` holds package-owned
+  ordered rows (`sort_order` unique per package): required trimmed title
+  (1–100 chars) and optional trimmed description (max 500 chars; blank
+  normalized to null). At least one row is required per package.
+- **Equipment requirements.** `service_package_equipment` links a package to
+  existing `equipment` models with an integer quantity ≥ 1, unique per package
+  and ordered by `sort_order`. At least one requirement is required. Archived
+  equipment is rejected on create, update (including saves that keep a package
+  inactive), and activation; admin links to archived models stay visible and
+  flagged so they can be replaced. Requirements are composition only — they do
+  not reserve units or block rentals (booking enforcement is deferred to the
+  service-booking slices).
+- **Atomic writes.** `validate_service_package_input` is internal
+  (`security definer`, no API grant). The `service_role`-only RPCs
+  `create_service_package`, `update_service_package`, and
+  `set_service_package_active` validate, lock/update the package header, fully
+  replace ordered children on update, and enforce equipment archives in one
+  transaction. Activation fails when any linked model is archived.
+- **Access.** RLS is enabled on all three tables. Authenticated customers may
+  select only `active = true` packages and their child rows (ready for customer
+  browsing in SCRUM-34/#49); admins select all rows. `anon` has no access, and
+  no direct insert/update/delete policies or grants exist — writes go through
+  the service-role RPCs.
+- **Admin surface.** `/admin/packages` lists Active and Inactive packages with
+  add/edit modals (dynamic service and equipment rows, archived-equipment
+  flags) and a confirmed Activate/Deactivate action. The sidebar **Packages**
+  item links here; **Package Booking** remains a placeholder.
+
 ## Revised ERD target (deferred pieces)
 
 The rest of the revised ERD stays as direction until its own slice is built:
 
 - `service_bookings` + `service_booking_equipment`, including
-  `package_price_at_booking` and customer ownership. Rental bookings and their
-  item snapshot fields already exist (above); the deferred naming in the
-  original ERD (`price_per_day_at_rental`) maps to `rental_items.price_per_day`.
+  `package_price_at_booking` and customer ownership, plus booking submission
+  and the shared-equipment availability rules for booked packages. Service
+  package composition already exists (above); rental bookings and their item
+  snapshot fields exist as above, and the deferred naming in the original ERD
+  (`price_per_day_at_rental`) maps to `rental_items.price_per_day`.
 - `payments` (PayMongo metadata), `email_notifications`, and
   `customer_feedback` — each tied to exactly one of a rental or service
   booking, with partial unique indexes for feedback per booking.
@@ -279,7 +347,9 @@ Schema tightening to apply while building those tables:
    customer history/detail read views, cart submission, 24-hour holds, lazy
    expiry, status transitions, the append-only event log, and direct
    `equipment_reservations.rental_id` FKs are implemented (SCRUM-32,
-   SCRUM-31). Still to come: `service_bookings`/`service_booking_equipment`
+   SCRUM-31). Media service package tables and service-role package RPCs are
+   implemented in `20261228000001_create_service_packages.sql` (SCRUM-33).
+   Still to come: `service_bookings`/`service_booking_equipment`
    and its one-of reservation link, and any future pickup/return timing rules
    (the lifecycle transitions exist; automatic pickup/return is intentionally
    out of scope).

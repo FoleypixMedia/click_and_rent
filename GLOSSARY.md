@@ -51,6 +51,14 @@ Domain vocabulary for click_and_rent. These terms are the shared language for is
 - **Past booking** — A Rental booking in `completed`, `cancelled`, or `expired` status.
 - **Payment status** — The booking-level payment state of a Rental booking: `unpaid`, `pending`, `paid`, or `refunded`. Payment transactions are not modelled yet; submission leaves it `unpaid`.
 
+## Service packages
+
+- **Service package** — An admin-managed media service bundle stored in `service_packages`: a case-insensitive unique trimmed name (up to 100 characters), a non-negative total price with at most two decimal places, an `active` flag, and at least one Included service and one Package equipment requirement. Packages are never hard-deleted; deactivating sets `active = false`.
+- **Included service** — One package-owned ordered row in `service_package_services`: a required trimmed title (up to 100 characters) and an optional trimmed description (up to 500 characters, blank becomes null). Services are not a separate catalogue.
+- **Package equipment requirement** — One ordered row in `service_package_equipment` linking a Service package to an existing Equipment model with a required integer quantity of at least 1; each Equipment model appears at most once per package. The model must be unarchived to create, update, or activate a package. Requirements share the rental Equipment inventory and are not reservations.
+- **Active package** — A Service package with `active = true`. Active packages and their included services/requirements are readable by authenticated customers and appear in the admin Active packages section.
+- **Inactive package** — A Service package with `active = false`. Hidden from customers, kept out of the customer catalogue, and still editable in the admin Inactive packages section.
+
 ## Supporting concepts
 
 - **Admin workspace** — The separate sidebar-based application for admins (dashboard, users, system settings, logs). Distinct from the customer-facing marketing site.
