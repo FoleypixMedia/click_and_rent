@@ -4,15 +4,17 @@ Status: working guide (2026-12-28). The revised ERD is a direction, not a
 frozen contract; it changes as each slice is built. This version records the
 reservation ledger (**SCRUM-25**), the rental booking read model
 (**SCRUM-32**), rental booking submission, holds, status transitions, and
-the event log (**SCRUM-31**), media service packages (**SCRUM-33**), and what
-remains deferred. See
+the event log (**SCRUM-31**), media service packages (**SCRUM-33**), public
+service package browsing (**SCRUM-34**), and what remains deferred. See
 [ADR-0005](adr/0005-equipment-reservation-ledger.md) for the reservation-ledger
 decision, [ADR-0006](adr/0006-rental-booking-read-model.md) for the booking
 schema decision,
 [ADR-0007](adr/0007-rental-booking-submission-and-status-events.md) for
-submission, transition, and traceability decisions, and
+submission, transition, and traceability decisions,
 [ADR-0008](adr/0008-service-package-composition.md) for service package
-composition and write decisions.
+composition and write decisions, and
+[ADR-0009](adr/0009-public-service-package-read-model.md) for public package
+browsing and the public read model.
 
 ## What is implemented today
 
@@ -191,6 +193,8 @@ erDiagram
 | `confirm_equipment_reservations(uuid)` | `service_role` | Confirm a booking's holds (idempotent; fails if any hold expired or status disallows). |
 | `confirm_equipment_selection(uuid, jsonb)` | `service_role` | Atomically allocate distinct available units for a whole selection and create confirmed reservations; competing confirmations cannot claim the same stock. |
 | `release_equipment_reservations(uuid, text)` | `service_role` | Mark a booking's active rows `released`, `cancelled`, or `expired`; `out` rows can only be released. |
+| `get_public_service_packages()` | `anon`, `authenticated`, `service_role` | Public read model: active packages ordered by name with ordered services and equipment requirements (model name, quantity, archived flag). |
+| `get_public_service_package(uuid)` | `anon`, `authenticated`, `service_role` | Public read model for one active package; null for inactive, unknown, or null id. |
 
 The internal `equipment_selection_allocation(uuid, jsonb)` helper and
 `reserve_equipment_selection_internal(uuid, jsonb, text, timestamptz)` writer
@@ -287,10 +291,21 @@ insert/update/delete policies; all writes go through the service-role RPCs.
   replace ordered children on update, and enforce equipment archives in one
   transaction. Activation fails when any linked model is archived.
 - **Access.** RLS is enabled on all three tables. Authenticated customers may
-  select only `active = true` packages and their child rows (ready for customer
-  browsing in SCRUM-34/#49); admins select all rows. `anon` has no access, and
-  no direct insert/update/delete policies or grants exist — writes go through
-  the service-role RPCs.
+  select only `active = true` packages and their child rows; admins select all
+  rows. `anon` has no direct table access and no direct insert/update/delete
+  policies or grants exist — writes go through the service-role RPCs.
+  Security-definer read RPCs `get_public_service_packages()` and
+  `get_public_service_package(uuid)` expose only the customer-facing
+  projection of active packages (including ordered services and equipment
+  model name × quantity with an archived flag) to `anon`, `authenticated`,
+  and `service_role`; internal equipment columns are never returned.
+- **Public browsing.** `/packages` shows an alphabetical card grid of active
+  packages and `/packages/[id]` shows one package; both require no sign-in,
+  show every Included service, every Package equipment requirement as model
+  name × quantity, and the two-decimal total price. Archived equipment linked
+  to an active package stays visible and is labeled "Currently unavailable."
+  Malformed, unknown, or inactive ids return 404. Package booking is not yet
+  available (#50).
 - **Admin surface.** `/admin/packages` lists Active and Inactive packages with
   add/edit modals (dynamic service and equipment rows, archived-equipment
   flags) and a confirmed Activate/Deactivate action. The sidebar **Packages**
@@ -348,7 +363,9 @@ Schema tightening to apply while building those tables:
    expiry, status transitions, the append-only event log, and direct
    `equipment_reservations.rental_id` FKs are implemented (SCRUM-32,
    SCRUM-31). Media service package tables and service-role package RPCs are
-   implemented in `20261228000001_create_service_packages.sql` (SCRUM-33).
+   implemented in `20261228000001_create_service_packages.sql` (SCRUM-33); the
+   public package read RPCs are implemented in
+   `20261230000000_public_service_package_read_model.sql` (SCRUM-34).
    Still to come: `service_bookings`/`service_booking_equipment`
    and its one-of reservation link, and any future pickup/return timing rules
    (the lifecycle transitions exist; automatic pickup/return is intentionally

@@ -1064,6 +1064,12 @@ begin
   end;
 
   begin
+    perform count(*) from public.equipment;
+    raise exception 'anonymous visitors must not read equipment directly';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
     perform public.create_service_package(
       'Anon RPC', 100, true,
       jsonb_build_array(jsonb_build_object('title', 'Service')),
@@ -1074,4 +1080,185 @@ begin
     raise exception 'anonymous visitors must not call create_service_package';
   exception when insufficient_privilege then null;
   end;
+end $$;
+
+-- Public package read model RPCs (Scrum 34) ----------------------------------
+--
+-- Anonymous visitors and authenticated customers browse active packages
+-- through the security-definer read functions while direct table access and
+-- writes stay denied. Archived equipment stays visible with its archived flag.
+
+reset role;
+set local role service_role;
+
+insert into public.equipment (
+  id, category_id, name, price_per_day, deprecated_value, stock, archived
+)
+values (
+  '5e000000-0000-4000-8000-000000000005',
+  '5c000000-0000-4000-8000-000000000001',
+  'Archived After Activation Gear', 1000, 10000, 1, false
+);
+
+do $$
+declare
+  v_pkg jsonb;
+begin
+  v_pkg := public.create_service_package(
+    'Archive After Activation',
+    900,
+    true,
+    jsonb_build_array(
+      jsonb_build_object(
+        'title', 'First included item',
+        'description', 'Included before archive'
+      ),
+      jsonb_build_object('title', 'Second included item')
+    ),
+    jsonb_build_array(jsonb_build_object(
+      'equipment_id', '5e000000-0000-4000-8000-000000000005',
+      'quantity', 3
+    ))
+  );
+  perform set_config('test.package_d_id', v_pkg->>'id', true);
+end $$;
+
+update public.equipment
+   set archived = true
+ where id = '5e000000-0000-4000-8000-000000000005';
+
+reset role;
+set local role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+
+do $$
+declare
+  v_list jsonb;
+  v_package jsonb;
+  v_detail jsonb;
+  v_services jsonb;
+  v_equipment jsonb;
+  v_a_id constant uuid := current_setting('test.package_a_id')::uuid;
+  v_b_id constant uuid := current_setting('test.package_b_id')::uuid;
+  v_d_id constant uuid := current_setting('test.package_d_id')::uuid;
+begin
+  v_list := public.get_public_service_packages();
+  if jsonb_typeof(v_list) is distinct from 'array' then
+    raise exception 'public package list must be a JSON array (got %)', v_list;
+  end if;
+
+  if exists (
+    select 1 from jsonb_array_elements(v_list) p
+     where p->>'id' = v_b_id::text
+  ) then
+    raise exception 'public package list must hide inactive packages';
+  end if;
+
+  select p into v_package
+    from jsonb_array_elements(v_list) p
+   where p->>'id' = v_a_id::text;
+  if v_package is null then
+    raise exception 'public package list must include active packages';
+  end if;
+  if v_package->>'name' <> 'Wedding Coverage Plus'
+     or (v_package->>'price')::numeric <> 2499.99 then
+    raise exception 'public package list returns header fields (got %)', v_package;
+  end if;
+
+  v_services := v_package->'services';
+  if jsonb_array_length(v_services) <> 2 then
+    raise exception 'public package list returns every included service (got %)', v_services;
+  end if;
+  if v_services->0->>'title' <> 'Full-day coverage'
+     or v_services->0->>'description' is distinct from 'Ten hours with second shooter'
+     or v_services->1->>'title' <> 'Same-day edit'
+     or v_services->1->>'description' is not null then
+    raise exception 'public included services keep order and descriptions (got %)', v_services;
+  end if;
+
+  v_equipment := v_package->'equipment';
+  if jsonb_array_length(v_equipment) <> 2
+     or v_equipment->0->>'equipment_id' <> '5e000000-0000-4000-8000-000000000001'
+     or v_equipment->0->>'name' <> 'Package Camera A'
+     or (v_equipment->0->>'quantity')::integer <> 2
+     or (v_equipment->0->>'archived')::boolean is not false
+     or v_equipment->1->>'name' <> 'Package Light B'
+     or (v_equipment->1->>'quantity')::integer <> 1 then
+    raise exception 'public equipment requirements keep order and names (got %)', v_equipment;
+  end if;
+
+  if (
+    select array_agg(k order by k)
+      from jsonb_object_keys(v_equipment->0) as k
+  ) is distinct from array['archived', 'equipment_id', 'name', 'quantity'] then
+    raise exception 'public equipment requirements expose only the customer projection (got %)', v_equipment->0;
+  end if;
+
+  v_detail := public.get_public_service_package(v_a_id);
+  if v_detail is distinct from v_package then
+    raise exception 'public package detail matches the list entry (got %)', v_detail;
+  end if;
+
+  if public.get_public_service_package(v_b_id) is not null then
+    raise exception 'public package detail must hide inactive packages';
+  end if;
+  if public.get_public_service_package('5f000000-0000-4000-8000-000000000099') is not null then
+    raise exception 'public package detail must return null for unknown packages';
+  end if;
+  if public.get_public_service_package(null) is not null then
+    raise exception 'public package detail must return null for a null id';
+  end if;
+
+  -- An active package can still reference a model archived after activation.
+  select p into v_package
+    from jsonb_array_elements(v_list) p
+   where p->>'id' = v_d_id::text;
+  if v_package is null then
+    raise exception 'active package with archived equipment stays in the public list';
+  end if;
+  v_equipment := v_package->'equipment';
+  if jsonb_array_length(v_equipment) <> 1
+     or v_equipment->0->>'name' <> 'Archived After Activation Gear'
+     or (v_equipment->0->>'quantity')::integer <> 3
+     or (v_equipment->0->>'archived')::boolean is not true then
+    raise exception 'archived equipment stays visible with an archived flag (got %)', v_equipment;
+  end if;
+
+  if (
+    select t.ord
+      from jsonb_array_elements(v_list) with ordinality as t(p, ord)
+     where t.p->>'name' = 'Archive After Activation'
+  ) >= (
+    select t.ord
+      from jsonb_array_elements(v_list) with ordinality as t(p, ord)
+     where t.p->>'name' = 'Wedding Coverage Plus'
+  ) then
+    raise exception 'public package list must be ordered by name A to Z';
+  end if;
+end $$;
+
+-- Authenticated customers retain direct active-package reads and can use the
+-- same public read RPCs.
+reset role;
+set local role authenticated;
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"5a000000-0000-4000-8000-000000000002","role":"authenticated","app_metadata":{"role":"customer"}}',
+  true
+);
+
+do $$
+declare
+  v_a_id constant uuid := current_setting('test.package_a_id')::uuid;
+  v_package jsonb;
+begin
+  select p into v_package
+    from jsonb_array_elements(public.get_public_service_packages()) p
+   where p->>'id' = v_a_id::text;
+  if v_package is null or v_package->>'name' is distinct from 'Wedding Coverage Plus' then
+    raise exception 'authenticated customers can use the public package read model';
+  end if;
+  if public.get_public_service_package(v_a_id) is null then
+    raise exception 'authenticated customers can read public package details';
+  end if;
 end $$;

@@ -1,7 +1,10 @@
 # ADR-0008: Service package composition and admin writes
 
 ## Status
-Accepted (2026-12-28).
+Accepted (2026-12-28). Amended by
+[ADR-0009](0009-public-service-package-read-model.md) (2026-12-30): public
+package browsing reads active packages through security-definer RPCs; `anon`
+still has no direct table access.
 
 ## Context
 SCRUM-33 requires admins to create and edit media service packages with a

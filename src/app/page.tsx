@@ -157,9 +157,9 @@ const PATHS = [
     icon: <PackageIcon />,
     eyebrow: "For growing businesses",
     title: "Choose a content package",
-    body: "Five podcast episodes per month with a clear minimum three-month commitment.",
+    body: "Explore media service packages with clear service inclusions, equipment requirements, and one total price.",
     cta: "Compare packages",
-    href: "/#packages",
+    href: "/packages",
   },
 ];
 
@@ -377,36 +377,35 @@ function PackageSection() {
     <section id="packages" className="mx-auto w-full max-w-[1600px] px-6 py-24">
       <div className="rounded-2xl border border-border bg-card p-9 sm:p-12">
         <span className="inline-flex items-center rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
-          Most Popular
+          Media service packages
         </span>
 
         <div className="mt-9 grid items-end gap-12 lg:grid-cols-[1.55fr_1fr]">
           <div>
             <p className="text-[11px] font-semibold tracking-[0.24em] text-muted-foreground uppercase">
-              Podcast filming package monthly
+              Clear scopes, one total price
             </p>
             <h2 className="mt-4 max-w-3xl font-display text-[44px] leading-[0.95] font-bold tracking-[-0.01em] uppercase sm:text-6xl">
-              Produce five polished podcast episodes every month.
+              Production-ready packages with everything spelled out.
             </h2>
             <p className="mt-6 text-[15px] text-muted-foreground">
-              Five professionally produced episodes per month. Minimum
-              three-month commitment required.
+              Each package brings together the media services and equipment you
+              need, with every inclusion and requirement laid out up front.
             </p>
           </div>
 
           <div className="lg:pb-1">
             <p className="text-[11px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">
-              Monthly rate
+              Browse the catalogue
             </p>
-            <p className="mt-3 font-display text-4xl font-bold tracking-[-0.01em]">
-              ₱50,000{" "}
-              <span className="text-2xl font-semibold">/ month</span>
+            <p className="mt-3 font-display text-2xl font-semibold tracking-[-0.01em]">
+              Services and gear in one bundle
             </p>
             <Link
-              href="/#packages"
+              href="/packages"
               className="mt-6 inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
             >
-              See package details
+              Browse packages
               <ArrowRight />
             </Link>
           </div>
@@ -428,7 +427,7 @@ function CallToAction() {
 
       <div className="mt-10 flex flex-wrap items-center justify-center gap-6">
         <Link
-          href="/#packages"
+          href="/packages"
           className="inline-flex h-12 items-center gap-2 rounded-lg bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
         >
           Plan your production
@@ -451,7 +450,7 @@ const FOOTER_GROUPS = [
     links: [
       { label: "Equipment Rental", href: "/equipment" },
       { label: "Media Services", href: "/#services" },
-      { label: "Packages", href: "/#packages" },
+      { label: "Packages", href: "/packages" },
     ],
   },
   {
@@ -460,7 +459,7 @@ const FOOTER_GROUPS = [
       { label: "About", href: "/#about" },
       { label: "Selected Work", href: "/#about" },
       { label: "Book a Service", href: "/#services" },
-      { label: "View Packages", href: "/#packages" },
+      { label: "View Packages", href: "/packages" },
     ],
   },
 ];
