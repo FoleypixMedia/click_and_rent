@@ -37,12 +37,13 @@ together and reference existing Equipment models.
   picker selections, flagged on existing package links, and rejected on
   create, update (including saving an inactive package), and activation.
   Inactive packages remain editable.
-- **Access for the next stories.** RLS is enabled on all three tables.
+- **Access (amended by ADR-0009).** RLS is enabled on all three tables.
   Authenticated customers can select only active packages and their child
-  rows, admins can select all rows, `anon` has no access, and no direct
-  write policies or grants exist. Customer browsing (#49) can therefore query
-  active packages directly without exposing inactive ones, while all writes
-  stay on the service-role RPCs.
+  rows, admins can select all rows, `anon` has no direct table access, and no
+  direct write policies or grants exist. Public customer browsing (#49) reads
+  active packages through the security-definer read RPCs added in ADR-0009 so
+  signed-out visitors never receive direct package/equipment table access or
+  internal equipment columns; all writes stay on the service-role RPCs.
 - **Admin surface.** `/admin/packages` mirrors Equipment admin: Active and
   Inactive tables, add/edit modals with dynamic service and equipment rows,
   archived-equipment warnings, confirmed Activate/Deactivate actions, and the

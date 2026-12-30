@@ -102,12 +102,10 @@ describe("parsePublicPackage", () => {
 });
 
 describe("parsePublicPackages", () => {
-  it("parses valid rows and drops malformed entries", () => {
+  it("parses every package in a valid list in order", () => {
     expect(
       parsePublicPackages([
         validPackage,
-        { ...validPackage, id: "bad" },
-        null,
         { ...validPackage, name: "Podcast Studio", price: 0 },
       ]),
     ).toEqual([
@@ -116,9 +114,17 @@ describe("parsePublicPackages", () => {
     ]);
   });
 
-  it("returns an empty list for non-array payloads", () => {
-    expect(parsePublicPackages(null)).toEqual([]);
-    expect(parsePublicPackages({})).toEqual([]);
-    expect(parsePublicPackages("[]")).toEqual([]);
+  it("returns an empty list for an empty payload", () => {
+    expect(parsePublicPackages([])).toEqual([]);
+  });
+
+  it("rejects non-array payloads and any malformed package", () => {
+    expect(parsePublicPackages(null)).toBeNull();
+    expect(parsePublicPackages({})).toBeNull();
+    expect(parsePublicPackages("[]")).toBeNull();
+    expect(
+      parsePublicPackages([validPackage, { ...validPackage, id: "bad" }]),
+    ).toBeNull();
+    expect(parsePublicPackages([validPackage, null])).toBeNull();
   });
 });

@@ -1,24 +1,8 @@
 import Link from "next/link";
+import { ChevronLeftIcon } from "@/components/chevron-left-icon";
 import { PackageInclusions } from "@/components/packages/package-inclusions";
 import { formatPackagePrice } from "@/lib/packages/format";
 import type { PublicServicePackage } from "@/lib/packages/public";
-
-function ChevronLeftIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-4"
-    >
-      <path d="m15 18-6-6 6-6" />
-    </svg>
-  );
-}
 
 export function PackageDetail({
   servicePackage,

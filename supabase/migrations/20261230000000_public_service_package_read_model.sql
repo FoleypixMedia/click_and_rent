@@ -6,6 +6,66 @@
 -- archived flag, so `anon` needs no direct SELECT on service packages or
 -- equipment (which holds internal columns such as deprecated_value).
 
+-- Shared customer-facing projection for one package row ------------------------
+
+-- Used by both public read RPCs. Not callable over the API.
+create function public.service_package_public_json(
+  p_package public.service_packages
+)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'id', p_package.id,
+    'name', p_package.name,
+    'price', p_package.price,
+    'services', coalesce(
+      (
+        select jsonb_agg(
+          jsonb_build_object(
+            'id', sps.id,
+            'title', sps.title,
+            'description', sps.description
+          )
+          order by sps.sort_order
+        )
+        from public.service_package_services as sps
+        where sps.package_id = p_package.id
+      ),
+      '[]'::jsonb
+    ),
+    'equipment', coalesce(
+      (
+        select jsonb_agg(
+          jsonb_build_object(
+            'equipment_id', spe.equipment_id,
+            'name', e.name,
+            'quantity', spe.quantity,
+            'archived', e.archived
+          )
+          order by spe.sort_order
+        )
+        from public.service_package_equipment as spe
+        join public.equipment as e
+          on e.id = spe.equipment_id
+        where spe.package_id = p_package.id
+      ),
+      '[]'::jsonb
+    )
+  );
+$$;
+
+comment on function public.service_package_public_json(public.service_packages) is
+  'Internal public projection for one service package: header, ordered services, and equipment requirements with archived flag.';
+
+revoke all on function public.service_package_public_json(public.service_packages)
+  from public, anon, authenticated, service_role;
+
+-- Public read RPCs -------------------------------------------------------------
+
 create function public.get_public_service_packages()
 returns jsonb
 language sql
@@ -15,44 +75,7 @@ set search_path = ''
 as $$
   select coalesce(
     jsonb_agg(
-      jsonb_build_object(
-        'id', sp.id,
-        'name', sp.name,
-        'price', sp.price,
-        'services', coalesce(
-          (
-            select jsonb_agg(
-              jsonb_build_object(
-                'id', sps.id,
-                'title', sps.title,
-                'description', sps.description
-              )
-              order by sps.sort_order
-            )
-            from public.service_package_services as sps
-            where sps.package_id = sp.id
-          ),
-          '[]'::jsonb
-        ),
-        'equipment', coalesce(
-          (
-            select jsonb_agg(
-              jsonb_build_object(
-                'equipment_id', spe.equipment_id,
-                'name', e.name,
-                'quantity', spe.quantity,
-                'archived', e.archived
-              )
-              order by spe.sort_order
-            )
-            from public.service_package_equipment as spe
-            join public.equipment as e
-              on e.id = spe.equipment_id
-            where spe.package_id = sp.id
-          ),
-          '[]'::jsonb
-        )
-      )
+      public.service_package_public_json(sp)
       order by lower(sp.name), sp.id
     ),
     '[]'::jsonb
@@ -76,44 +99,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select jsonb_build_object(
-    'id', sp.id,
-    'name', sp.name,
-    'price', sp.price,
-    'services', coalesce(
-      (
-        select jsonb_agg(
-          jsonb_build_object(
-            'id', sps.id,
-            'title', sps.title,
-            'description', sps.description
-          )
-          order by sps.sort_order
-        )
-        from public.service_package_services as sps
-        where sps.package_id = sp.id
-      ),
-      '[]'::jsonb
-    ),
-    'equipment', coalesce(
-      (
-        select jsonb_agg(
-          jsonb_build_object(
-            'equipment_id', spe.equipment_id,
-            'name', e.name,
-            'quantity', spe.quantity,
-            'archived', e.archived
-          )
-          order by spe.sort_order
-        )
-        from public.service_package_equipment as spe
-        join public.equipment as e
-          on e.id = spe.equipment_id
-        where spe.package_id = sp.id
-      ),
-      '[]'::jsonb
-    )
-  )
+  select public.service_package_public_json(sp)
   from public.service_packages as sp
   where sp.id = p_package_id
     and sp.active;

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { LoadErrorCard } from "@/components/feedback/load-error-card";
 import { Skeleton } from "@/components/feedback/skeleton";
 import { PackageCard } from "@/components/packages/package-card";
 import { SiteHeaderSession } from "@/components/site-header-session";
@@ -32,14 +33,20 @@ async function fetchPackages(): Promise<PackagesResult> {
       return { status: "error" };
     }
 
-    return { status: "ready", packages: parsePublicPackages(data) };
+    const packages = parsePublicPackages(data);
+    if (!packages) {
+      console.error("Could not load public service packages: unexpected payload");
+      return { status: "error" };
+    }
+
+    return { status: "ready", packages };
   } catch (error) {
     console.error("Could not load public service packages", error);
     return { status: "error" };
   }
 }
 
-function PackagesPlaceholder() {
+function PackagesSkeleton() {
   return (
     <div className="mx-auto grid w-full max-w-[1600px] gap-6 px-6 py-12 sm:grid-cols-2 xl:grid-cols-3">
       {[1, 2, 3].map((item) => (
@@ -49,7 +56,7 @@ function PackagesPlaceholder() {
   );
 }
 
-async function PackagesContent() {
+async function PackagesLoader() {
   // Supabase's auth client reads the clock when constructed; wait for a real
   // request so the public catalogue stays out of the static prerender.
   await connection();
@@ -59,18 +66,10 @@ async function PackagesContent() {
   if (result.status === "error") {
     return (
       <section className="mx-auto w-full max-w-[1600px] px-6 py-12">
-        <div
-          role="alert"
-          className="rounded-xl border border-destructive/40 bg-destructive/10 px-6 py-12 text-center"
-        >
-          <h2 className="font-display text-xl font-semibold uppercase">
-            Packages are temporarily unavailable
-          </h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            We couldn&apos;t load the service packages right now. Please try
-            again in a moment.
-          </p>
-        </div>
+        <LoadErrorCard
+          title="Packages are temporarily unavailable"
+          message="We couldn't load the service packages right now. Please try again in a moment."
+        />
       </section>
     );
   }
@@ -138,8 +137,8 @@ export default function PackagesPage() {
           </div>
         </section>
 
-        <Suspense fallback={<PackagesPlaceholder />}>
-          <PackagesContent />
+        <Suspense fallback={<PackagesSkeleton />}>
+          <PackagesLoader />
         </Suspense>
       </main>
     </div>

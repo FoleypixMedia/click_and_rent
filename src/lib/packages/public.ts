@@ -119,13 +119,16 @@ export function parsePublicPackage(
   };
 }
 
-export function parsePublicPackages(value: unknown): PublicServicePackage[] {
-  if (!Array.isArray(value)) return [];
+export function parsePublicPackages(
+  value: unknown,
+): PublicServicePackage[] | null {
+  if (!Array.isArray(value)) return null;
 
   const packages: PublicServicePackage[] = [];
   for (const item of value) {
     const parsed = parsePublicPackage(item);
-    if (parsed) packages.push(parsed);
+    if (!parsed) return null;
+    packages.push(parsed);
   }
   return packages;
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { LoadErrorCard } from "@/components/feedback/load-error-card";
 import { Skeleton } from "@/components/feedback/skeleton";
 import { PackageDetail } from "@/components/packages/package-detail";
 import { SiteHeaderSession } from "@/components/site-header-session";
@@ -37,10 +38,17 @@ async function fetchPackageDetail(id: string): Promise<PackageDetailResult> {
       return { status: "error" };
     }
 
+    // The RPC returns SQL null for inactive, unknown, or null ids; any other
+    // unparseable payload is a contract failure, not a missing package.
+    if (data === null) return { status: "not-found" };
+
     const servicePackage = parsePublicPackage(data);
-    return servicePackage
-      ? { status: "found", servicePackage }
-      : { status: "not-found" };
+    if (!servicePackage) {
+      console.error("Could not load public service package: unexpected payload");
+      return { status: "error" };
+    }
+
+    return { status: "found", servicePackage };
   } catch (error) {
     console.error("Could not load public service package", error);
     return { status: "error" };
@@ -74,18 +82,11 @@ async function PackageDetailLoader({ id }: { id: string }) {
   if (result.status === "error") {
     return (
       <div className="mx-auto w-full max-w-[1200px] px-6 py-12">
-        <div
-          role="alert"
-          className="rounded-xl border border-destructive/40 bg-destructive/10 px-6 py-12 text-center"
-        >
-          <h1 className="font-display text-xl font-semibold uppercase">
-            Package is temporarily unavailable
-          </h1>
-          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            We couldn&apos;t load this service package right now. Please try
-            again in a moment.
-          </p>
-        </div>
+        <LoadErrorCard
+          headingLevel="h1"
+          title="Package is temporarily unavailable"
+          message="We couldn't load this service package right now. Please try again in a moment."
+        />
       </div>
     );
   }
