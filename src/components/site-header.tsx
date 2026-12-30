@@ -14,7 +14,7 @@ const NAV_ITEMS = [
   { label: "Home", href: "/", match: "/" },
   { label: "Equipments", href: "/equipment", match: "/equipment" },
   { label: "Services", href: "/#services", match: "/services" },
-  { label: "Packages", href: "/#packages", match: "/packages" },
+  { label: "Packages", href: "/packages", match: "/packages" },
   { label: "About", href: "/#about", match: "/about" },
 ];
 
